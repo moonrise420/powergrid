@@ -7,7 +7,7 @@ PowerGrid is a resource network for Garry's Mod. Place a generator, a cell and a
 ## Install
 **Steam Workshop (easiest):** subscribe [there](https://steamcommunity.com/sharedfiles/filedetails/?id=3840679072).
 
-**By hand:** download `powergrid-1.0.2.zip` from [Releases](../../releases/latest) and unpack it into
+**By hand:** download `powergrid-1.1.0.zip` from [Releases](../../releases/latest) and unpack it into
 `garrysmod/addons/` (you get the folder `garrysmod/addons/powergrid`).
 
 ## Bugs, problems and wishes
@@ -30,13 +30,14 @@ Please use [Issues](../../issues): pick *Bug report* or *Wish or idea*. On the S
 ### Energy
 - Solar panels (they need open sky), a wind turbine (the higher, the better), fusion reactor, hydro generator, steam turbine
 - A heavy water extractor that makes the fusion reactor's fuel
-- Energy cells from XS to XL, power nodes, power displays
-- A power valve to join or split two networks
+- Energy cells from XS to XL, power nodes, power displays (they can show only the resources you pick)
+- Every generator has a Wire "Rate" to run it at part of its output
+- A power valve to join or split two networks, or to pump a resource from one to the other
 - Resource tanks for oxygen, water, nitrogen, hydrogen and more
 
 ### Life support
-- Life support core: air and a pleasant climate for a whole StarCore ship, or a bubble of air on open ground
-- Every player wears a space suit, with a small HUD that only shows up when something is wrong
+- Life support core: air and a pleasant climate for a whole StarCore ship, or a bubble of air on open ground. The air has a real oxygen level, and a hit on the core breaks the bubble for a moment
+- Every player wears a space suit (light, normal or heavy), with a small HUD that only shows up when something is wrong
 - Suit dispenser, heaters and coolers, air compressor (oxygen or nitrogen), water pump, water splitter, fuel cell, ram scoop
 - Air and water go round: people breathe out carbon dioxide, hydroponics turn it back into oxygen, a fuel cell makes water from hydrogen
 - Hydroponics, environment probe, terraformer, gravity regulator
@@ -46,6 +47,7 @@ Please use [Issues](../../issues): pick *Bug report* or *Wish or idea*. On the S
 - **PowerGrid Parts**: every part in one picture grid, with a ghost preview before you place it
 - **PowerGrid Connector**: click the parts, click the node, done
 - Linking by hand, automatically for welded parts, or a mix - the admin decides
+- Admin chat commands **!freespace** and **!freeworld** clear away builds left floating in space or on planets
 
 ---
 

@@ -69,3 +69,19 @@ for i, c in ipairs({ "agp_ls_core", "agp_suit_dispenser", "agp_air_compressor", 
 	"agp_ls_cooler_small", "agp_ls_cooler", "agp_ls_cooler_large", "agp_ls_cooler_xl",
 	-- the rest of what Spacebuild's life support had
 	"agp_env_probe", "agp_hydroponics_small", "agp_hydroponics_large", "agp_gravity_regulator", "agp_terraformer" }) do PowerGrid.AddSpawn(c, "lifesupport", 100 + i) end
+
+-- (yes to light / normal / heavy from the Suit Dispenser): what each suit holds (air, energy, coolant: times a
+-- normal suit), how fast its wearer walks and runs, and how much damage gets through. Shift+E on a dispenser picks
+-- the suit it gives, E puts it on (see LS.Refill). Only while PowerGrid's life support runs.
+PowerGrid.SuitTiers = {
+	light = { cap = 0.5, speed = 1.15, hurt = 1 },
+	normal = { cap = 1, speed = 1, hurt = 1 },
+	heavy = { cap = 2, speed = 0.8, hurt = 0.8 },
+}
+PowerGrid.SuitTierOrder = { "light", "normal", "heavy" }
+function PowerGrid.SuitTier(p)
+	local t = IsValid(p) and p:GetNWBool("agp_ls_on", false) and PowerGrid.SuitTiers[p:GetNWString("agp_suit_tier", "normal")]
+	return t or PowerGrid.SuitTiers.normal
+end
+-- (walking and running speed: agp_ls_env.lua scales the player's walk / run speed; a SetupMove hook can only slow down -
+-- the engine sets the top speed from the walk speed after it, so a light suit was not faster)

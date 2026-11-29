@@ -435,8 +435,19 @@ end
 -- noZones: skip our life support areas (what it is like outside them; the climate control of the core uses it)
 local function envAt(pos, noZones)
     for _, z in ipairs(noZones and {} or LS.Zones) do
-        if IsValid(z.ent) and z.contains(pos) then
-            return { name = z.ent.PrintName or "Life support", nameKey = z.ent.AGPNameKey, breathable = true, gravity = 1, temp = z.ent.LSZoneTemp or 293, space = false, zone = z.ent }
+        local e = z.ent
+        if IsValid(e) and z.contains(pos) then
+            -- (o2-percent): breathable while the area holds 10 % oxygen or more (agp_power_base.lua LSAirTick)
+            local air = e.LSAir or 21
+            if e.LSWorking ~= false then
+                return { name = e.PrintName or "Life support", nameKey = e.AGPNameKey, breathable = air >= 10, gravity = 1, temp = e.LSZoneTemp or 293, space = false, zone = e, o2 = air }
+            end
+            -- the core stopped and air is left in its area: that air, the rest (gravity, a star's heat) as outside
+            local env = shallow(envAt(pos, true))
+            env.name, env.nameKey, env.zone, env.o2, env.breathable = e.PrintName or "Life support", e.AGPNameKey, e, air, air >= 10
+            env.space, env.planet, env.open = false, nil, nil
+            if e.LSZoneTemp then env.temp = e.LSZoneTemp end
+            return env
         end
     end
     for i = #LS.Interiors, 1, -1 do
@@ -494,7 +505,7 @@ function LS.GravityAt(pos, zonesOnly)   -- zonesOnly: the space simulation is of
         if g then return g end
     end
     for _, z in ipairs(LS.Zones) do
-        if IsValid(z.ent) and z.contains(pos) then return 1 end
+        if IsValid(z.ent) and z.ent.LSWorking ~= false and z.contains(pos) then return 1 end   -- (a stopped core: no gravity)
     end
     for i = #LS.Interiors, 1, -1 do
         local it = LS.Interiors[i]
@@ -518,6 +529,9 @@ function LS.Probe(pos)
         local p = env.planet
         r.o2, r.co2, r.n, r.h = p.o2, p.co2, p.n, p.h
         r.pressure = LS.PlanetPressure(p)
+    elseif env.zone then   -- a life support area: its real oxygen; the pressure follows the air in it
+        local f = math.Clamp((env.o2 or 21) / 21, 0, 1)
+        r.o2, r.n, r.pressure = env.o2 or 21, 78 * f, f
     elseif not env.space then
         if env.breathable then r.o2, r.n, r.pressure = 21, 78, 1 else r.pressure = 1 end
     end
@@ -533,9 +547,30 @@ local RATE = { airDrain = 1.0, airRefill = 6, hurt = 6, energyCold = 1.2, coolan
     burnHurt = 5, killTemp = 10000, crushLimit = 1.5 }
 
 function LS.Suit(p)
-    p.AGPSuit = p.AGPSuit or { air = 100, energy = 100, coolant = 100 }
+    p.AGPSuit = p.AGPSuit or { air = 100, energy = 100, coolant = 100, tier = "normal" }
     return p.AGPSuit
 end
+-- (suit tiers): what the worn suit holds, times a normal suit. The suit's values stay 0..100 (percent of what it holds),
+-- so a heavy suit's air lasts twice as long at the same drain and a light one half as long
+local function suitCap(s) return (PowerGrid.SuitTiers[s.tier or "normal"] or PowerGrid.SuitTiers.normal).cap end
+-- the worn suit's walk / run speed: scaled by how much it differs from the last one, so other speed changes stay right.
+-- During AGP's zat / hand device slow-down the speeds it gives back at its end are scaled instead (StarGate.ParalyzePlayer)
+local function suitSpeed(p, tier)
+    local f = (PowerGrid.SuitTiers[tier or "normal"] or PowerGrid.SuitTiers.normal).speed
+    local was = p.AGPSuitSpeed or 1
+    if f == was then return end
+    local k = f / was
+    local held = p.AGPParalyzed
+    if istable(held) and held.walk and held.run then
+        held.walk, held.run = held.walk * k, held.run * k
+    else
+        p:SetWalkSpeed(p:GetWalkSpeed() * k)
+        p:SetRunSpeed(p:GetRunSpeed() * k)
+        if p.SetSlowWalkSpeed then p:SetSlowWalkSpeed(p:GetSlowWalkSpeed() * k) end
+    end
+    p.AGPSuitSpeed = f
+end
+LS.SuitSpeed = suitSpeed
 
 local function sync(p, s, env, drain, airOK, wet, mode)
     -- countdown: seconds until each one is empty at the current drain (-1 = not draining)
@@ -550,6 +585,9 @@ local function sync(p, s, env, drain, airOK, wet, mode)
     p:SetNWBool("agp_env_ok", airOK)
     p:SetNWInt("agp_env_temp", math.floor((env.temp or 293) - KELVIN + 0.5))   -- (rounded: 293 K showed as 19 C)
     p:SetNWBool("agp_ls_on", true)
+    p:SetNWString("agp_suit_tier", s.tier or "normal")
+    p:SetNWFloat("agp_zone_air", env.zone and (env.o2 or 21) or -1)   -- the air of a life support area, for the HUD
+    p:SetNWBool("agp_zone_breach", env.zone and env.zone.LSBreached and env.zone:LSBreached() or false)
     -- for the HUD's place line: 1 = full simulation, 2 = water only; wet = head under water; the air and pressure and
     -- gravity of the place (percent / pressure / g)
     p:SetNWInt("agp_ls_mode", mode)
@@ -562,6 +600,10 @@ local function sync(p, s, env, drain, airOK, wet, mode)
     elseif env.space then
         p:SetNWFloat("agp_env_press", 0)
         p:SetNWFloat("agp_env_o2", 0); p:SetNWFloat("agp_env_co2", 0); p:SetNWFloat("agp_env_n", 0); p:SetNWFloat("agp_env_h", 0)
+    elseif env.zone then
+        local f = math.Clamp((env.o2 or 21) / 21, 0, 1)
+        p:SetNWFloat("agp_env_press", f)
+        p:SetNWFloat("agp_env_o2", env.o2 or 21); p:SetNWFloat("agp_env_co2", 0); p:SetNWFloat("agp_env_n", 78 * f); p:SetNWFloat("agp_env_h", 0)
     else
         p:SetNWFloat("agp_env_press", 1)
         p:SetNWFloat("agp_env_o2", 21); p:SetNWFloat("agp_env_co2", 0); p:SetNWFloat("agp_env_n", 78); p:SetNWFloat("agp_env_h", 0)
@@ -599,6 +641,8 @@ local function suitTick(p, mode, dt)
         end
     end
     local drain = { air = 0, energy = 0, coolant = 0 }   -- per second
+    local cap = suitCap(s)
+    suitSpeed(p, s.tier)   -- (again after our life support was off for a while)
     local wet = p:WaterLevel() >= 3
     local shielded   -- asked once, when something wants it
     local function isShielded()
@@ -638,7 +682,7 @@ local function suitTick(p, mode, dt)
         if cvPressure:GetBool() and planet and not isShielded() then
             local over = LS.PlanetPressure(planet) - RATE.crushLimit
             if over > 0 then
-                local need = over * RATE.crushAir * dt
+                local need = over * RATE.crushAir * dt / cap
                 local dmg = 0
                 if s.air <= 0 then dmg = RATE.crushHurt * over * dt
                 elseif s.air < need then dmg = (s.air / need) * (over + 1) * RATE.crushHurt * dt s.air = 0
@@ -664,16 +708,16 @@ local function suitTick(p, mode, dt)
             LS.Breathe(planet, 5 * dt + (s.air - before) * 2)
         end
     else
-        s.air = math.max(0, s.air - RATE.airDrain * dt)
-        drain.air = RATE.airDrain
+        s.air = math.max(0, s.air - RATE.airDrain / cap * dt)
+        drain.air = RATE.airDrain / cap
     end
     -- temperature: cold costs suit energy (heating), heat costs coolant
     local t = sealed and 293 or (env.temp or 293)   -- (a sealed cabin is warm: no cold / heat drain either)
     if t < 263 then
-        drain.energy = RATE.energyCold * math.Clamp((263 - t) / 100, 0.3, 3)
+        drain.energy = RATE.energyCold * math.Clamp((263 - t) / 100, 0.3, 3) / cap
         s.energy = math.max(0, s.energy - drain.energy * dt)
     elseif t > 310 then
-        drain.coolant = RATE.coolantHot * math.Clamp((t - 310) / 100, 0.3, 3)
+        drain.coolant = RATE.coolantHot * math.Clamp((t - 310) / 100, 0.3, 3) / cap
         s.coolant = math.max(0, s.coolant - drain.coolant * dt)
     end
     -- empty suit: damage
@@ -729,6 +773,7 @@ hook.Add("Think", "AGP.LS.Suit", function()
             if p.AGPLSWasOn then
                 p.AGPLSWasOn = nil
                 if p.AGPLSGrav then p:SetGravity(1) p.AGPLSGrav = nil end
+                suitSpeed(p, "normal")   -- (the suit's speed goes with our life support; it comes back with it)
                 p:SetNWBool("agp_ls_on", false)
             end
         elseif p:Alive() then
@@ -748,7 +793,16 @@ hook.Add("Think", "AGP.LS.Suit", function()
 end)
 
 hook.Add("PlayerSpawn", "AGP.LS.Suit", function(p)
-    p.AGPSuit = { air = 100, energy = 100, coolant = 100 }
+    p.AGPSuit = { air = 100, energy = 100, coolant = 100, tier = "normal" }
+    p:SetNWString("agp_suit_tier", "normal")
+    p.AGPSuitSpeed = nil   -- (the gamemode gives the speeds anew)
+end)
+
+-- (suit tiers): a heavy suit lets less damage through, while our life support runs (not in noclip)
+hook.Add("EntityTakeDamage", "AGP.LS.SuitTier", function(p, d)
+    if not p:IsPlayer() or LS.Mode() == 0 or p:GetMoveType() == MOVETYPE_NOCLIP then return end
+    local f = PowerGrid.SuitTier(p).hurt
+    if f ~= 1 then d:ScaleDamage(f) end
 end)
 
 -- sb_dev_tree (a tree of the map): turns carbon dioxide into oxygen, `rate` units a second, in the planet it stands in
@@ -765,24 +819,39 @@ timer.Create("AGP.LS.Trees", 1, 0, function()
     end
 end)
 
--- refill (Suit Dispenser): takes oxygen / energy / water from the network of `from`
-function LS.Refill(p, from)
+-- refill (Suit Dispenser): takes oxygen / energy / water from the network of `from`. With `tier` the player first changes
+-- into that suit: what the old one held goes into the new one (more than fits goes back to the network). Returns:
+-- something was filled, the suit was changed
+local SUIT_RES = { air = "oxygen", energy = "energy", coolant = "water" }
+function LS.Refill(p, from, tier)
     local s = LS.Suit(p)
-    local got = false
-    for key, res in pairs({ air = "oxygen", energy = "energy", coolant = "water" }) do
+    local got, changed = false, false
+    if tier and PowerGrid.SuitTiers[tier] and tier ~= (s.tier or "normal") then
+        local old, new = suitCap(s), PowerGrid.SuitTiers[tier].cap
+        for key, res in pairs(SUIT_RES) do
+            local v = s[key] * old / new
+            if v > 100 and IsValid(from) and from.SupplyResource then from:SupplyResource(res, (v - 100) * new * 100) end
+            s[key] = math.min(100, v)
+        end
+        s.tier, changed = tier, true
+        p:SetNWString("agp_suit_tier", tier)
+        suitSpeed(p, tier)
+    end
+    local per = 100 * suitCap(s)   -- 100 units of a resource per percent of a normal suit
+    for key, res in pairs(SUIT_RES) do
         local need = 100 - s[key]
         if need > 0.5 and IsValid(from) and from.GetResource then
-            local cost = need * 100   -- 100 units of a resource per suit percent
+            local cost = need * per
             local have = from:GetResource(res)
             local take = math.min(cost, have)
             if take > 0 then
                 from:ConsumeResource(res, take)
-                s[key] = s[key] + take / 100
+                s[key] = s[key] + take / per
                 got = true
             end
         end
     end
-    return got
+    return got, changed
 end
 
 -- planet colour and bloom for the clients (planet_color / planet_bloom of the map): only where our simulation runs
@@ -837,14 +906,86 @@ function LS.InCoreShip(ply)
     local pos = ply:EyePos()
     for _, z in ipairs(LS.Zones) do
         local e = z.ent
-        if IsValid(e) and e.LSShip and e:LSShip() and z.contains(pos) then return true end
+        if IsValid(e) and e.LSWorking ~= false and (e.LSAir or 21) >= 10 and e.LSShip and e:LSShip() and z.contains(pos) then return true end
     end
     return false
 end
 hook.Add("AGP.LS.PlayerSealed", "PowerGrid.CoreShipSealed", function(ply)
     if LS.InCoreShip(ply) then return true end
 end)
+-- (o2-percent): a hit on a bubble's Life Support Core breaks its field for a moment (the air rushes out); bumps and
+-- falls do not count
+hook.Add("EntityTakeDamage", "PowerGrid.BubbleBreach", function(ent, dmg)
+    if not (IsValid(ent) and ent.AGPKind == "lscore" and ent.LSBreached) or ent:LSShip() then return end
+    if dmg:GetDamage() < 5 or dmg:IsDamageType(DMG_CRUSH) or dmg:IsDamageType(DMG_FALL) then return end
+    local was = ent:LSBreached()
+    ent.LSBreachUntil = CurTime() + ((PowerGrid.LSAir and PowerGrid.LSAir.breach) or 3)
+    if not was then ent:EmitSound("ambient/energy/zap" .. math.random(1, 3) .. ".wav", 75, 90) end
+end)
 hook.Add("EntityTakeDamage", "PowerGrid.CoreShipNoDrown", function(ply, dmg)
     if not (IsValid(ply) and ply:IsPlayer() and dmg:IsDamageType(DMG_DROWN)) then return end
     if ply:WaterLevel() >= 3 and LS.InCoreShip(ply) then return true end
+end)
+
+-- (owner's tracker, "still missing vs Spacebuild"): Spacebuild's admin clean-up chat commands (SB.RemoveSBProps, admins
+-- only). "!freespace" removes every player-spawned thing floating in space, "!freeworld" every one on a planet.
+-- Players, what they hold or wear (anything a player is the engine owner of: weapons, view model, hands), map parts and
+-- things nobody owns (gates the map placed) stay. Ours asks first: it says
+-- how many it would remove (other players' builds too) and does it when the same command comes again within 10 seconds.
+-- Only while our space simulation runs (Spacebuild running: its own commands do it).
+local FREE = { ["!freespace"] = "space", ["!freeworld"] = "world" }
+local function freeOwner(e)
+    if e.CPPIGetOwner then
+        local o = e:CPPIGetOwner()
+        if IsValid(o) and o:IsPlayer() then return o end
+    end
+    local c = e.GetCreator and e:GetCreator()
+    if IsValid(c) and c:IsPlayer() then return c end
+    -- (the field a spawner set itself: e.Owner alone is GetOwner() for every entity - the view model, the hands)
+    local o = e:GetTable().Owner
+    if isentity(o) and IsValid(o) and o:IsPlayer() then return o end
+end
+local function onPlayer(e)
+    local p, n = e:GetParent(), 0
+    while IsValid(p) and n < 16 do
+        if p:IsPlayer() then return true end
+        p, n = p:GetParent(), n + 1
+    end
+    return false
+end
+function LS.FreeList(which)
+    local list = {}
+    if not LS.Active() then return list end
+    for _, e in ipairs(ents.GetAll()) do
+        local eo = IsValid(e) and e:GetOwner()
+        if IsValid(e) and not e:IsPlayer() and not e:CreatedByMap() and not (IsValid(eo) and eo:IsPlayer()) and not onPlayer(e) and freeOwner(e) then
+            local pos = e:WorldSpaceCenter()
+            local hit
+            if which == "world" then hit = LS.PlanetAt(pos) ~= nil else hit = LS.EnvAt(pos, true).space == true end
+            if hit then list[#list + 1] = e end
+        end
+    end
+    return list
+end
+hook.Add("PlayerSay", "PowerGrid.FreeSpace", function(ply, text)
+    local which = FREE[string.match(string.lower(text or ""), "^%s*(!free%a+)") or ""]
+    if not which or not LS.Active() or not (PowerGrid and PowerGrid.Say) then return end
+    if not ply:IsAdmin() then
+        PowerGrid.Say(ply, "agp_ls_free_admin", "Only admins can use this command.")
+        return
+    end
+    local list = LS.FreeList(which)
+    local ask = ply.AGPFreeAsk
+    if ask and ask.which == which and ask.t > CurTime() then
+        ply.AGPFreeAsk = nil
+        for _, e in ipairs(list) do if IsValid(e) then e:Remove() end end
+        PowerGrid.Say(ply, "agp_ls_free_done_" .. which, which == "space" and "Removed %d things floating in space." or "Removed %d things on planets.", #list)
+    elseif #list == 0 then
+        PowerGrid.Say(ply, "agp_ls_free_none", "Nothing to remove.")
+    else
+        ply.AGPFreeAsk = { which = which, t = CurTime() + 10 }
+        PowerGrid.Say(ply, "agp_ls_free_ask_" .. which, which == "space"
+            and "%d things floating in space would be removed, other players' builds too. Say !freespace again within 10 seconds to do it."
+            or "%d things on planets would be removed, other players' builds too. Say !freeworld again within 10 seconds to do it.", #list)
+    end
 end)

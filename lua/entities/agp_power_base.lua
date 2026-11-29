@@ -45,6 +45,10 @@ ENT.AGPScreen = nil          -- floating screen above the part: { up, scale, w, 
 ENT.AGPSurface = nil         -- screen on the model itself: { pos = local Vector (front face centre), w, h, tilt }
 ENT.AGPAdminOnly = false
 ENT.IsAGPPower = true
+-- (from the CAF list): the parts that make something; each has a Wire input "Rate" (0-100 % of its full output)
+local GENERATOR = { solar = true, wind = true, hydro = true, compressor = true, waterpump = true, heavywater = true,
+    fuelcell = true, splitter = true, ramscoop = true, fusion = true, turbine = true, plant = true }
+ENT.AGPGenerators = GENERATOR
 
 function ENT:SetupDataTables()
     self:NetworkVar("String", 0, "Summary") -- "parts|resource=amount/max;..."
@@ -115,12 +119,15 @@ if SERVER then
             if self.CreateWireOutputs then self:CreateWireOutputs("Energy", "Max Energy", "Network Energy", "Network Max Energy") end
         elseif k == "solar" or k == "wind" then
             self:AddResource("energy", self.AGPCapacity, 0)
+            if self.CreateWireInputs then self:CreateWireInputs("Rate") end
             if self.CreateWireOutputs then self:CreateWireOutputs("Producing", "Energy per second") end
         elseif k == "pump" then
             self:SetOn(true)
             self.AGPPump, self.AGPPumpOn = true, true
-            if self.CreateWireInputs then self:CreateWireInputs("On") end
-            if self.CreateWireOutputs then self:CreateWireOutputs("On") end
+            -- closed, it can pump one resource from one end to the other (ThinkPump)
+            self.AGPPumpSet, self.AGPPumpRes = 0, "energy"
+            if self.CreateWireInputs then self:CreateWireInputs("On", "Pump", "Resource [STRING]") end
+            if self.CreateWireOutputs then self:CreateWireOutputs("On", "Pumped") end
         elseif k == "node" and PowerGrid.RD3() then
             -- Spacebuild (CAF Resource Distribution) runs: the node is a real Spacebuild node, so the Smart Link Tool and
             -- our Grid Power Connector link devices to it
@@ -130,8 +137,14 @@ if SERVER then
             self:SetNWInt("netid", self.netid)
             self.range = math.Clamp(math.floor(self:BoundingRadius() * 12), 512, 4096)
             self:SetNWInt("range", self.range)
+        elseif k == "dispenser" then
+            -- (suit tiers): which suit it gives; Shift+E or Wire "Suit" (1 light, 2 normal, 3 heavy)
+            self.AGPSuitTier = "normal"
+            if self.CreateWireInputs then self:CreateWireInputs("Suit") end
         elseif k == "display" then
-            if self.CreateWireOutputs then self:CreateWireOutputs("Network Energy", "Network Max Energy") end
+            -- which resources it shows (E steps through them, Wire "Show": names, comma separated; empty = all)
+            if self.CreateWireInputs then self:CreateWireInputs("Show [STRING]") end
+            if self.CreateWireOutputs then self:CreateWireOutputs("Network Energy", "Network Max Energy", "Shown Amount", "Shown Max") end
         elseif k == "tank" then
             self:SetTankResource(1)
         elseif k == "lscore" then
@@ -139,7 +152,7 @@ if SERVER then
             self:AddResource("carbon dioxide", self.AGPCapacity, 0)   -- what the people inside breathe out
             self.Radius = 500
             if self.CreateWireInputs then self:CreateWireInputs("On", "Radius", "Temperature") end
-            if self.CreateWireOutputs then self:CreateWireOutputs("Active", "Radius", "Ship", "Oxygen", "Temperature", "Target Temperature", "Outside Temperature", "Carbon Dioxide") end
+            if self.CreateWireOutputs then self:CreateWireOutputs("Active", "Radius", "Ship", "Oxygen", "Temperature", "Target Temperature", "Outside Temperature", "Carbon Dioxide", "Air Oxygen", "Breached") end
             self.AGPWantOn = true
             self.TargetTemp = 293.15
         elseif k == "heater" or k == "cooler" then
@@ -150,42 +163,47 @@ if SERVER then
             self:AddResource(k == "compressor" and "oxygen" or "water", self.AGPCapacity, 0)
             -- the compressor collects oxygen or nitrogen (E / Wire "Nitrogen"); nitrogen storage is only added once it is
             -- chosen (a pasted copy brings its gas and storage along in its entity table)
-            if k == "compressor" and self.CreateWireInputs then self:CreateWireInputs("Nitrogen") end
+            if self.CreateWireInputs then
+                if k == "compressor" then self:CreateWireInputs("Nitrogen", "Rate") else self:CreateWireInputs("Rate") end
+            end
             if self.CreateWireOutputs then self:CreateWireOutputs("Producing") end
         elseif k == "heavywater" then
             self:AddResource("heavy water", self.AGPCapacity, 0)
-            if self.CreateWireInputs then self:CreateWireInputs("On") end
+            if self.CreateWireInputs then self:CreateWireInputs("On", "Rate") end
             if self.CreateWireOutputs then self:CreateWireOutputs("Producing", "Heavy Water per second") end
             self.AGPWantOn = true
         elseif k == "fuelcell" then
             self:AddResource("water", self.AGPCapacity, 0)
             self:AddResource("energy", 50000, 0)
-            if self.CreateWireInputs then self:CreateWireInputs("On") end
+            if self.CreateWireInputs then self:CreateWireInputs("On", "Rate") end
             if self.CreateWireOutputs then self:CreateWireOutputs("Producing", "Energy per second", "Water per second") end
             self.AGPWantOn = true
         elseif k == "splitter" then
             self:AddResource("hydrogen", self.AGPCapacity, 0)
             self:AddResource("oxygen", self.AGPCapacity, 0)
+            if self.CreateWireInputs then self:CreateWireInputs("Rate") end
             if self.CreateWireOutputs then self:CreateWireOutputs("Producing") end
         elseif k == "ramscoop" then
             self:AddResource("hydrogen", self.AGPCapacity, 0)
+            if self.CreateWireInputs then self:CreateWireInputs("Rate") end
             if self.CreateWireOutputs then self:CreateWireOutputs("Producing", "Hydrogen per second") end
         elseif k == "fusion" then
             self:AddResource("energy", self.AGPCapacity, 0)
             self:AddResource("heavy water", 3000, 0)
             self:AddResource("water", 6000, 0)
             self:AddResource("steam", 6000, 0)
-            if self.CreateWireInputs then self:CreateWireInputs("On") end
+            if self.CreateWireInputs then self:CreateWireInputs("On", "Rate") end
             if self.CreateWireOutputs then self:CreateWireOutputs("On", "Energy per second", "Heat", "Overheated", "Steam per second") end
             self.AGPWantOn, self.AGPHeat, self.AGPTripped = true, 20, false
         elseif k == "hydro" then
             self:AddResource("energy", self.AGPCapacity, 0)
+            if self.CreateWireInputs then self:CreateWireInputs("Rate") end
             if self.CreateWireOutputs then self:CreateWireOutputs("Producing", "Energy per second", "Submerged") end
         elseif k == "turbine" then
             self:AddResource("energy", self.AGPCapacity, 0)
             self:AddResource("steam", 3000, 0)
             self:AddResource("water", 3000, 0)
-            if self.CreateWireInputs then self:CreateWireInputs("On") end
+            if self.CreateWireInputs then self:CreateWireInputs("On", "Rate") end
             if self.CreateWireOutputs then self:CreateWireOutputs("Producing", "Energy per second", "Steam per second", "Water per second") end
             self.AGPWantOn = true
         elseif k == "probe" then
@@ -206,7 +224,7 @@ if SERVER then
             self:AddResource("carbon dioxide", self.AGPCapacity, 0)
             self:AddResource("water", self.AGPCapacity, 0)
             self:AddResource("oxygen", self.AGPCapacity, 0)
-            if self.CreateWireInputs then self:CreateWireInputs("On") end
+            if self.CreateWireInputs then self:CreateWireInputs("On", "Rate") end
             if self.CreateWireOutputs then self:CreateWireOutputs("Producing", "Oxygen per second", "Growth") end
             self.AGPWantOn = true
         elseif k == "gravity" then
@@ -293,19 +311,70 @@ if SERVER then
         end
         return pos:DistToSqr(self:GetPos()) < self.Radius * self.Radius
     end
-    function ENT:LSSetZone(on)
+    -- on: the area is there (the core works, or it stopped and air is still left in it); working: the core runs it
+    function ENT:LSSetZone(on, working)
+        if working == nil then working = on end
+        self.LSWorking = working
         if not (AGP and AGP.LS) then return end
         local zones = AGP.LS.Zones
-        for i = #zones, 1, -1 do if zones[i].ent == self or not IsValid(zones[i].ent) then table.remove(zones, i) end end
-        if on then
+        local has
+        for i = #zones, 1, -1 do
+            if not IsValid(zones[i].ent) or (zones[i].ent == self and not on) then table.remove(zones, i)
+            elseif zones[i].ent == self then has = true end
+        end
+        if on and not has then
             local me = self
             zones[#zones + 1] = { ent = self, contains = function(pos) return me:LSContains(pos) end }
         end
         -- Spacebuild's life support running: the same area as a Spacebuild environment
-        if AGP.LS.SBZone and (on or IsValid(self.AGPSBZone)) then
-            AGP.LS.SBZone(self, on and AGP.LS.SpacebuildActive and AGP.LS.SpacebuildActive())
+        if AGP.LS.SBZone and (working or IsValid(self.AGPSBZone)) then
+            AGP.LS.SBZone(self, working and AGP.LS.SpacebuildActive and AGP.LS.SpacebuildActive())
         end
-        self:SetOn(on)
+        self:SetOn(working)
+    end
+
+    -- (o2-percent): the oxygen in the area, in percent of the air (21 = like Earth, breathable from 10 like a planet).
+    -- The core fills it while it works (7 % a second, oxygen from the network: 2 per percent for a 500 bubble, more for
+    -- a bigger area); stopped, the air goes: a bubble's field lets it out (4 % a second), a ship's hull holds it and
+    -- only the people inside use it up. A hit on a bubble's core breaks the field for 3 s (the breach): the air rushes
+    -- out and the core cannot refill it until the field is back. It starts at the air outside (a plain map 21).
+    local AIR_FULL, AIR_FILL, AIR_LEAK, AIR_BREATH, AIR_COST = 21, 7, 4, 0.1, 2
+    PowerGrid.LSAir = { full = AIR_FULL, fill = AIR_FILL, leak = AIR_LEAK, breath = AIR_BREATH, cost = AIR_COST, breach = 3, breathable = 10 }
+    function ENT:LSVolume()   -- the area against a 500 bubble
+        local core = self:LSShip()
+        if core and core.LocalMins and core.LocalMaxs then
+            local d = core.LocalMaxs - core.LocalMins
+            return math.max(0.05, (math.abs(d.x) + 48) * (math.abs(d.y) + 48) * (math.abs(d.z) + 144) / (4 / 3 * math.pi * 500 ^ 3))
+        end
+        return math.max(0.05, ((self.Radius or 500) / 500) ^ 3)
+    end
+    function ENT:LSBreached() return not self:LSShip() and (self.LSBreachUntil or 0) > CurTime() end
+    function ENT:LSAirTick(ok, inside)
+        local ls = AGP and AGP.LS
+        local out = ls and ls.EnvAt and ls.EnvAt(self:WorldSpaceCenter(), true) or {}
+        local outO2 = out.planet and out.planet.o2 or (out.space and 0) or (out.breathable and AIR_FULL or 0)
+        local air = self.LSAir or outO2
+        local k = self:LSVolume()
+        local breach = self:LSBreached()
+        if ok and not breach then
+            if air < AIR_FULL then
+                local per = math.ceil(AIR_COST * k)
+                local add = math.min(AIR_FILL, AIR_FULL - air, self:GetResource("oxygen") / per)
+                if add > 0 then
+                    self:ConsumeResource("oxygen", math.ceil(add * per))
+                    air = air + add
+                end
+            end
+        else
+            local leak = (breach or not self:LSShip()) and AIR_LEAK or 0
+            if air > outO2 then air = math.max(outO2, air - leak) elseif air < outO2 then air = math.min(outO2, air + leak) end
+            if not ok then air = math.max(0, air - AIR_BREATH * inside / k) end   -- (a working core gives the people their oxygen)
+        end
+        self.LSAir = math.Clamp(air, 0, AIR_FULL)
+        self:SetNWFloat("agp_ls_air", self.LSAir)
+        self:SetNWBool("agp_ls_breach", breach)
+        -- the area stays while the core works or more air is in it than outside
+        return ok or self.LSAir > outO2 + 0.5
     end
 
     -- climate control of the life support core: the area takes on the outside temperature unless the core (120 K
@@ -322,7 +391,11 @@ if SERVER then
     function ENT:LSClimate(active)
         local outside = AGP.LS.EnvAt(self:WorldSpaceCenter(), true).temp or 293
         self.LSOutside = outside
-        if not active then self.LSZoneTemp = nil return end
+        if not active then   -- (stopped with air left: the area takes on the outside temperature)
+            if self.LSZoneTemp and self.LSWorking == false and (self.LSAir or 0) > 0 then self.LSZoneTemp = self.LSZoneTemp + (outside - self.LSZoneTemp) * 0.15
+            else self.LSZoneTemp = nil end
+            return
+        end
         local ins = self:LSShip() and 0.4 or 1
         local need = ((self.TargetTemp or 293.15) - outside) * ins
         -- heaters / coolers in the area, switched on, with energy, not already working for another core this second
@@ -378,6 +451,29 @@ if SERVER then
     end
 
     -- the pump: E or Wire "On" opens / closes it
+    -- a display's choice: nil = everything, else a list of resource names in the order given
+    function ENT:SetDisplayShow(text)
+        local list = {}
+        for _, r in ipairs(PowerGrid.Split(string.lower(text or ""), ",")) do
+            r = string.Trim(r)
+            if r ~= "" and not table.HasValue(list, r) then list[#list + 1] = r end
+        end
+        self.AGPShow = #list > 0 and list or nil
+    end
+    -- the resources of its network in screen order (energy first, then by name)
+    function ENT:DisplayResources()
+        local sum = AGP and AGP.Power and AGP.Power.Summary and AGP.Power.Summary(self) or {}
+        local list = {}
+        if sum.energy then list[1] = "energy" end
+        for r in SortedPairs(sum) do if r ~= "energy" then list[#list + 1] = r end end
+        return list
+    end
+
+    function ENT:SetSuitTier(t)
+        self.AGPSuitTier = PowerGrid.SuitTiers[t] and t or "normal"
+        self:SetNWString("agp_disp_tier", self.AGPSuitTier)
+    end
+
     function ENT:SetPumpOn(on)
         self:SetOn(on)
         self.AGPPumpOn = on
@@ -422,15 +518,44 @@ if SERVER then
             -- E switches the device on / off (the same as Wire "On"); a tripped reactor stays off until it has cooled
             self.AGPWantOn = not self.AGPWantOn
             self:EmitSound(self.AGPWantOn and "buttons/button14.wav" or "buttons/button10.wav", 60)
+        elseif k == "display" then
+            -- (from the CAF list: "choose which values a wall display shows"): E steps through what it shows -
+            -- everything, then each resource of its network (energy first), then everything again
+            local list = self:DisplayResources()
+            local cur = self.AGPShow and #self.AGPShow == 1 and self.AGPShow[1]
+            local nexti = 1
+            for i, r in ipairs(list) do if r == cur then nexti = i + 1 end end
+            local res = list[nexti]   -- (past the last one: nil = everything again)
+            if #list == 1 then res = nil end   -- (only one resource there - it shows that one anyway, nothing to step)
+            self:SetDisplayShow(res or "")
+            if IsValid(p) and p:IsPlayer() then
+                if #list == 1 then PowerGrid.Say(p, "agp_msg_disp_one", "Its network holds only %s, so the display shows it already.", "agp_res_" .. list[1]:gsub("[^%w]+", "_"))
+                elseif res then PowerGrid.Say(p, "agp_msg_disp_show", "The display now shows: %s", "agp_res_" .. res:gsub("[^%w]+", "_"))
+                else PowerGrid.Say(p, "agp_msg_disp_all", "The display now shows everything in its network.") end
+            end
+            self:EmitSound("buttons/button14.wav", 55)
         elseif (k == "storage" or k == "display" or k == "node") and IsValid(p) and p:IsPlayer() then
             -- E: what this part holds and what its network holds
             local mine = self.AGPRes and self.AGPRes.energy
             PowerGrid.Say(p, "agp_msg_part_status", "%s: %s / %s energy - network: %s / %s", self.AGPNameKey or self.PrintName,
                 short(mine and mine.amount or 0), short(mine and mine.max or 0), short(select(1, self:NetEnergy())), short(select(2, self:NetEnergy())))
             self:EmitSound("buttons/button14.wav", 55)
+        elseif k == "dispenser" and IsValid(p) and p:IsPlayer() and p:KeyDown(IN_SPEED) then
+            -- (suit tiers): Shift+E picks the suit it gives
+            local order, cur = PowerGrid.SuitTierOrder, 2
+            for i, t in ipairs(order) do if t == self.AGPSuitTier then cur = i end end
+            self:SetSuitTier(order[cur % #order + 1])
+            PowerGrid.Say(p, "agp_msg_suit_set", "The dispenser now gives: %s. E puts it on.", "agp_suit_" .. self.AGPSuitTier)
+            self:EmitSound("buttons/lever7.wav", 60)
         elseif k == "dispenser" and IsValid(p) and AGP and AGP.LS then
             self:SetNWFloat("agp_arm", CurTime())   -- the refill arm swings out (client animation)
-            if AGP.LS.Refill(p, self) then
+            local got, changed = AGP.LS.Refill(p, self, self.AGPSuitTier)
+            if changed then
+                local t = PowerGrid.SuitTiers[self.AGPSuitTier]
+                PowerGrid.Say(p, "agp_msg_suit_on", "You now wear: %s - it holds %d %% air, energy and coolant, walk speed %d %%, damage %d %%.",
+                    "agp_suit_" .. self.AGPSuitTier, math.Round(t.cap * 100), math.Round(t.speed * 100), math.Round(t.hurt * 100))
+            end
+            if got or changed then
                 self:EmitSound("hl1/fvox/hiss.wav", 60, 110)
             else
                 PowerGrid.Say(p, "agp_msg_disp_empty", "The dispenser has nothing to give: link it to oxygen, energy and water.")
@@ -439,6 +564,29 @@ if SERVER then
         end
     end
     function ENT:TriggerInput(name, v)
+        -- (bug hunt; suite pgstrange): Wire can send "not a number" (an E2's 0/0 or sqrt(-1)); GMod's math.Clamp turns it
+        -- into the upper limit, so the regulator went to 2 g, the core to 90 degrees, the Terraformer to strength 4. Such a
+        -- value is ignored: the last good one stays
+        if name == "Show" and self.AGPKind == "display" then   -- (a text, like the valve's "Resource")
+            self:SetDisplayShow(isstring(v) and v or "")
+            return
+        end
+        if name == "Resource" and self.AGPKind == "pump" then   -- (a text: before the number check below)
+            self.AGPPumpRes = (isstring(v) and string.Trim(v) ~= "") and string.lower(string.Trim(v)) or "energy"
+            return
+        end
+        if not isnumber(v) or v ~= v then return end
+        if name == "Suit" and self.AGPKind == "dispenser" then   -- 1 light, 3 heavy, anything else (a wire taken off: 0) normal
+            local i = math.floor(v + 0.5)
+            self:SetSuitTier(i == 1 and "light" or i == 3 and "heavy" or "normal")
+        end
+        if self.AGPKind == "pump" and name == "Pump" then self.AGPPumpSet = math.Clamp(v, -1e9, 1e9) end
+        if name == "Rate" and GENERATOR[self.AGPKind] then
+            -- (Wire sends 0 when the wire is taken off - its source is gone by then: back to full output, not a stopped part)
+            local inp = self.Inputs and self.Inputs.Rate
+            self.AGPRatePct = (inp and not IsValid(inp.Src)) and 100 or math.Clamp(v, 0, 100)
+            self:SetNWFloat("agp_rate", self.AGPRatePct)
+        end
         if self.AGPKind == "pump" and name == "On" then self:SetPumpOn(v ~= 0) end
         if self.AGPKind == "lscore" then
             if name == "On" then self.AGPWantOn = v ~= 0 end
@@ -489,7 +637,7 @@ if SERVER then
     -- original's network), the gravity zone (a pasted regulator never made its own: no gravity). They are rebuilt by
     -- the part itself, so a copy leaves them behind
     local RUNTIME = { "AGPSBZone", "AGPZone", "netid", "LSShipCore", "LSShipTime", "AGPClimCore", "AGPClimTime",
-        "AGPClimLoad", "AGPScoopPos", "AGPScoopT", "AGPNextShow", "AGPRDNode" }
+        "AGPClimLoad", "AGPScoopPos", "AGPScoopT", "AGPNextShow", "AGPRDNode", "LSAir", "LSBreachUntil", "LSWorking" }
     function ENT:OnEntityCopyTableFinish(data)
         for _, k in ipairs(RUNTIME) do data[k] = nil end
     end
@@ -564,6 +712,21 @@ if SERVER then
         if gas == "nitrogen" and not own then self:AddResource("nitrogen", self.AGPCapacity, 0)
         elseif gas == "oxygen" and own and own.amount <= 0 then self.AGPRes.nitrogen = nil end
         if AGP and AGP.Power and AGP.Power.Version then AGP.Power.Version = AGP.Power.Version + 1 end
+    end
+
+    -- Wire "Rate" (from the CAF list): a generator runs at 0-100 % of its full output and takes only what that output
+    -- needs. RateCap gives the whole units it may make this second; the part below 1 is carried on to the next second
+    -- (a heavy water extractor at 50 % makes 1 every 2 s), so the average is exact. At 100 % nothing changes.
+    function ENT:RateMul() return (self.AGPRatePct or 100) / 100 end
+    function ENT:RateCap(full, key)
+        local r = self:RateMul()
+        if r >= 1 then return full end
+        key = key or "out"
+        self.AGPRateAcc = self.AGPRateAcc or {}
+        local acc = (self.AGPRateAcc[key] or 0) + full * r
+        local n = math.floor(acc + 1e-9)   -- (0.3 added ten times is 2.9999...: still 3)
+        self.AGPRateAcc[key] = acc - n
+        return n
     end
 
     -- generators: how much they make right now
@@ -658,23 +821,27 @@ if SERVER then
         local heat = self.AGPHeat or C.cold
         local fuel = self:GetResource("heavy water") >= C.fuel
         -- (code review): it ran with room for 1 energy and burned a full heavy water for it; now it waits until its whole
-        -- output fits (a busy base gets full value from every heavy water)
-        local room = self:AGPRoom("energy") >= C.energy * (heat >= C.half and 0.5 or 1)
-        local run = self.AGPWantOn and not self.AGPTripped and fuel and room
+        -- output fits (a busy base gets full value from every heavy water) (Wire
+        -- "Rate": energy, coolant and heat scale with it; one heavy water lasts 1 / rate seconds)
+        local r = self:RateMul()
+        local out = math.floor(C.energy * r * (heat >= C.half and 0.5 or 1))
+        local room = self:AGPRoom("energy") >= out
+        local run = self.AGPWantOn and r > 0 and not self.AGPTripped and fuel and room
         local made, steam, st = 0, 0, 0
         if run then
-            local take = self:ConsumeResource("water", math.min(C.coolant, self:GetResource("water")))
-            local f = take / C.coolant
-            self:ConsumeResource("heavy water", C.fuel)
+            local cool = math.ceil(C.coolant * r)
+            local take = self:ConsumeResource("water", math.min(cool, self:GetResource("water")))
+            local f = take / cool
+            self:ConsumeResource("heavy water", self:RateCap(C.fuel, "fuel"))
             local s = math.floor(take * C.steam)
             steam = self:SupplyResource("steam", s) or s
             if take - s > 0 then self:SupplyResource("water", take - s) end   -- the 8 % that does not boil away
-            made = self:SupplyResource("energy", C.energy * (heat >= C.half and 0.5 or 1)) or 0
-            heat = heat + C.heatUp * (1 - f) - C.heatDown * f
+            made = self:SupplyResource("energy", out) or 0
+            heat = heat + C.heatUp * r * (1 - f) - C.heatDown * f
             st = 1
         else
             heat = heat - C.idle
-            st = (not self.AGPWantOn) and 0 or self.AGPTripped and 3 or (not fuel) and 2 or 4
+            st = (not self.AGPWantOn or r <= 0) and 0 or self.AGPTripped and 3 or (not fuel) and 2 or 4
         end
         heat = math.Clamp(heat, C.cold, C.trip)
         if heat >= C.trip and not self.AGPTripped then
@@ -702,7 +869,7 @@ if SERVER then
         local steam = self:GetResource("steam")
         local use = 0
         if self.AGPWantOn then
-            use = math.min(C.steam, math.floor(steam), math.floor(self:AGPRoom("energy") / C.energy))
+            use = math.min(self:RateCap(C.steam), math.floor(steam), math.floor(self:AGPRoom("energy") / C.energy))
         end
         local e, w = 0, 0
         if use >= 1 then
@@ -711,7 +878,7 @@ if SERVER then
             w = self:SupplyResource("water", use) or 0   -- condensed again
         end
         self:SetOn(use >= 1)
-        state(self, not self.AGPWantOn and 0 or use >= 1 and 1 or steam < 1 and 2 or 3, e)
+        state(self, (not self.AGPWantOn or self:RateMul() <= 0) and 0 or use >= 1 and 1 or steam < 1 and 2 or 3, e)
         if self.SetWire then
             self:SetWire("Producing", use >= 1 and 1 or 0); self:SetWire("Energy per second", e)
             self:SetWire("Steam per second", use); self:SetWire("Water per second", w)
@@ -821,8 +988,8 @@ if SERVER then
         local pos = self:WorldSpaceCenter()
         local env = ls and ls.EnvAt and ls.EnvAt(pos)
         local mul = self:PlantGrowth(env and env.temp or 293)
-        local amount = self.AGPWantOn and math.floor(self.AGPRate * mul) or 0
-        local st = (not self.AGPWantOn) and 0 or mul <= 0 and 5 or 1
+        local amount = self.AGPWantOn and math.floor(self:RateCap(self.AGPRate * mul)) or 0
+        local st = (not self.AGPWantOn or self:RateMul() <= 0) and 0 or mul <= 0 and 5 or 1
         local netCO2, fromAir, total = 0, 0, 0
         if amount >= 1 then
             amount = math.min(amount, math.floor(self:AGPRoom("oxygen")))
@@ -901,9 +1068,71 @@ if SERVER then
         end
     end
 
+    -- (from the CAF list: "move a resource between networks at a rate"): the valve as a pump. While it is closed,
+    -- Wire "Pump" moves that much of Wire "Resource" (empty: energy) a second from the parts at one end of its pipe to the
+    -- parts at the other end: more than 0 from the back end (the model's -X side) to the front end, less than 0 the other
+    -- way. A part counts for the end it is nearer to. Only what one side has and the other side has room for moves;
+    -- nothing is made or lost. Open, both sides are one network and it pumps nothing. Without a wire on "Pump" the valve
+    -- only opens and shuts, as before. The screen shows the way with an arrow.
+    -- the stores of one resource in the networks of some parts (each once) and the set of those parts
+    local function pumpStores(P, list, res)
+        local out, seen = {}, {}
+        for _, o in ipairs(list) do
+            for _, x in ipairs(P.Network(o)) do
+                local r = x.AGPRes and x.AGPRes[res]
+                if r and not seen[x] then seen[x] = true out[#out + 1] = r end
+            end
+        end
+        return out, seen
+    end
+    local function pumpTake(stores, n)
+        for _, r in ipairs(stores) do
+            local t = math.min(math.max(0, r.amount), n) r.amount = r.amount - t n = n - t
+            if n <= 0 then return end
+        end
+    end
+    local function pumpPut(stores, n)
+        for _, r in ipairs(stores) do
+            local t = math.min(math.max(0, r.max - r.amount), n) r.amount = r.amount + t n = n - t
+            if n <= 0 then return end
+        end
+    end
+    -- what the pump moves this second (it does the moving)
+    function ENT:PumpStep(set, res)
+        local P = AGP and AGP.Power
+        if set == 0 or self.AGPPumpOn ~= false or not (P and P.Neighbours) or PowerGrid.RD3() then return 0 end
+        local back, front = {}, {}
+        for _, o in ipairs(P.Neighbours(self)) do
+            if IsValid(o) and o ~= self then
+                local side = self:WorldToLocal(o:WorldSpaceCenter()).x >= 0 and front or back
+                side[#side + 1] = o
+            end
+        end
+        local from, fromSet = pumpStores(P, set > 0 and back or front, res)
+        local to, toSet = pumpStores(P, set > 0 and front or back, res)
+        for x in pairs(fromSet) do if toSet[x] then return 0 end end   -- both ends one network another way: nothing to pump
+        local have, room = 0, 0
+        for _, r in ipairs(from) do have = have + math.max(0, r.amount) end
+        for _, r in ipairs(to) do room = room + math.max(0, r.max - r.amount) end
+        local n = math.min(math.abs(set), have, room)
+        if n > 0 then pumpTake(from, n) pumpPut(to, n) end
+        return n
+    end
+    function ENT:ThinkPump()
+        local set, res = self.AGPPumpSet or 0, self.AGPPumpRes or "energy"
+        local moved = self:PumpStep(set, res)
+        self.AGPPumped = moved
+        self:SetNWFloat("agp_pump_set", self.AGPPumpOn == false and set or 0)
+        self:SetNWFloat("agp_pump_moved", moved)
+        self:SetNWString("agp_pump_res", res)
+        if self.SetWire then self:SetWire("Pumped", moved) end
+    end
+
     function ENT:Think()
         local k = self.AGPKind
         if k == "node" and (PowerGrid.Active or self.IsNode) then self:LinkOnTop() end
+        if GENERATOR[k] then self:SetNWFloat("agp_rate", self.AGPRatePct or 100) end   -- (also after a paste or a load)
+        if k == "dispenser" then self:SetNWString("agp_disp_tier", self.AGPSuitTier or "normal") end
         if k == "cache" then
             for _, r in ipairs(self.AGPCacheRes or {}) do
                 local have = (self.AGPRes and self.AGPRes[r]) and self.AGPRes[r].amount or self:GetResource(r)
@@ -935,7 +1164,7 @@ if SERVER then
                     self:SupplyResource("carbon dioxide", o2Need)
                 end
             end
-            self:LSSetZone(ok)
+            self:LSSetZone(self:LSAirTick(ok, inside), ok)
             self:LSClimate(ok)
             local K = 273.15
             self:SetNWFloat("agp_ls_temp", (self.LSZoneTemp or self.LSOutside or 293) - K)
@@ -947,6 +1176,7 @@ if SERVER then
                 self:SetWire("Temperature", math.Round((self.LSZoneTemp or self.LSOutside or 293) - K, 1))
                 self:SetWire("Target Temperature", math.Round((self.TargetTemp or 293.15) - K, 1))
                 self:SetWire("Outside Temperature", math.Round((self.LSOutside or 293) - K, 1))
+                self:SetWire("Air Oxygen", math.Round(self.LSAir or 0, 1)); self:SetWire("Breached", self:LSBreached() and 1 or 0)
             end
         elseif k == "heater" or k == "cooler" then
             self:ClimateState()
@@ -955,13 +1185,14 @@ if SERVER then
             local can
             if k == "compressor" then can = env and env.breathable and not env.zone   -- any breathable air (not our own bubble)
             else   -- the intake pipe (left side, reaching down) or the pump itself in water
-                can = bit.band(util.PointContents(self:LocalToWorld(Vector(0, -12, -22))), CONTENTS_WATER) ~= 0 or self:WaterLevel() > 0
+                -- (AGPForceWet is for tests, like the hydro generator's AGPForceSub: no water on the test map)
+                can = self.AGPForceWet or bit.band(util.PointContents(self:LocalToWorld(Vector(0, -12, -22))), CONTENTS_WATER) ~= 0 or self:WaterLevel() > 0
             end
             local cost = k == "compressor" and 2000 or 1500
             local made = 0
             -- AGP: only as much as the network can still take, and energy only for that (nothing when full)
             local res = k == "compressor" and (self.AGPGas == "nitrogen" and "nitrogen" or "oxygen") or "water"
-            local amount = math.min(self.AGPRate, math.floor(self:AGPRoom(res)))
+            local amount = math.min(self:RateCap(self.AGPRate), math.floor(self:AGPRoom(res)))
             -- in the open air of a planet the compressor takes the oxygen out of that planet's air (like the plants take
             -- its carbon dioxide); no more than the air still has. Without a planet (a map's normal air) or inside a
             -- ship it compresses the air around it as before
@@ -979,7 +1210,7 @@ if SERVER then
             if self.SetWire then self:SetWire("Producing", self:GetOn() and 1 or 0) end
         elseif k == "splitter" then
             -- electrolysis: every unit of water gives a unit of hydrogen and half a unit of oxygen
-            local water = math.min(self.AGPRate, self:GetResource("water"))
+            local water = math.min(self:RateCap(self.AGPRate), self:GetResource("water"))
             -- AGP: no more water than the products have room for: while one of them still fits it runs for that one
             -- (the other one's surplus is vented), with both full it stops and uses nothing
             water = math.floor(math.min(water, math.max(self:AGPRoom("hydrogen"), self:AGPRoom("oxygen") * 2)))
@@ -998,19 +1229,22 @@ if SERVER then
             -- is what one fusion reactor burns; 600 000 energy for 1 that gives 1 000 000 in the reactor (200 000 netted 800 000 a
             -- second from water alone, 28 large solar panels)
             local C = HEAVYWATER
-            local n = math.min(self.AGPRate, math.floor(self:AGPRoom("heavy water")))
+            local cap = self.AGPWantOn and self:RateCap(self.AGPRate) or 0
+            local n = math.min(cap, math.floor(self:AGPRoom("heavy water")))
             local on = self.AGPWantOn and n >= 1 and self:GetResource("water") >= C.water * n and self:GetResource("energy") >= C.energy * n
             if on then
                 self:ConsumeResource("water", C.water * n)
                 self:ConsumeResource("energy", C.energy * n)
                 self:SupplyResource("heavy water", n)
             end
-            self:SetOn(on)
+            -- (below 100 % it rests in some seconds only because of the rate: it still counts as running)
+            self:SetOn(on or (self.AGPWantOn and cap == 0 and self:RateMul() > 0 and self:GetOn()))
             if self.SetWire then self:SetWire("Producing", on and 1 or 0); self:SetWire("Heavy Water per second", on and n or 0) end
         elseif k == "fuelcell" then
-            -- 2 hydrogen + 1 oxygen -> 2 water + energy; only as much as the network has room for water
-            local h = math.min(self.AGPRate, self:GetResource("hydrogen"), 2 * self:GetResource("oxygen"), self:AGPRoom("water"))
-            h = math.floor(h / 2) * 2
+            -- 2 hydrogen + 1 oxygen -> 2 water + energy; only as much as the network has room for water (counted in
+            -- pairs, so a low Wire "Rate" still adds up to whole pairs)
+            local h = 2 * math.min(self:RateCap(self.AGPRate / 2), math.floor(self:GetResource("hydrogen") / 2),
+                math.floor(self:GetResource("oxygen")), math.floor(self:AGPRoom("water") / 2))
             local on = self.AGPWantOn and h >= 2
             local e = 0
             if on then
@@ -1035,16 +1269,17 @@ if SERVER then
             local rate = 0
             -- AGP: the field stays off (no energy) while the network has no room for hydrogen
             local room = self:AGPRoom("hydrogen")
-            if env and env.space and room >= 1 and self:GetResource("energy") >= 600 then
-                rate = math.floor(math.min(self.AGPRate * (0.1 + math.min(speed, 3000) / 1000), room))
-                self:ConsumeResource("energy", 600)
+            local field = math.ceil(600 * self:RateMul())
+            if env and env.space and room >= 1 and field > 0 and self:GetResource("energy") >= field then
+                rate = math.floor(math.min(self:RateCap(self.AGPRate * (0.1 + math.min(speed, 3000) / 1000)), room))
+                self:ConsumeResource("energy", field)
                 self:SupplyResource("hydrogen", rate)
             end
             self:SetOn(rate > 0)
             self:SetNWFloat("agp_scoop_speed", math.min(speed, 3000))
             if self.SetWire then self:SetWire("Producing", rate > 0 and 1 or 0); self:SetWire("Hydrogen per second", rate) end
         elseif k == "solar" or k == "wind" or k == "hydro" then
-            local rate = self:Production()
+            local rate = self:RateCap(self:Production())
             if rate > 0 then self:SupplyResource("energy", rate) end
             self:SetOn(rate > 0)
             if k == "hydro" then
@@ -1059,6 +1294,7 @@ if SERVER then
         elseif k == "terraformer" then self:ThinkTerraformer()
         elseif k == "plant" then self:ThinkPlant()
         elseif k == "gravity" then self:ThinkGravity()
+        elseif k == "pump" then self:ThinkPump()
         end
         -- what the screens / tool show
         local parts, txt = 0, {}
@@ -1070,8 +1306,13 @@ if SERVER then
             -- dioxide. Now a tank shows its own resource first, everything else energy
             local first = k == "tank" and self.TankRes or "energy"
             local function add(res, v) txt[#txt + 1] = res .. "=" .. math.floor(v.amount) .. "/" .. math.floor(v.max) end
-            if sum[first] then add(first, sum[first]) end
-            for res, v in SortedPairs(sum) do if res ~= first then add(res, v) end end
+            if k == "display" and self.AGPShow then
+                -- (a chosen resource the network does not hold (any more) shows as 0 / 0)
+                for _, res in ipairs(self.AGPShow) do add(res, sum[res] or { amount = 0, max = 0 }) end
+            else
+                if sum[first] then add(first, sum[first]) end
+                for res, v in SortedPairs(sum) do if res ~= first then add(res, v) end end
+            end
         else
             local e, cap = self:NetEnergy()
             txt[#txt + 1] = "energy=" .. math.floor(e) .. "/" .. math.floor(cap)
@@ -1085,6 +1326,16 @@ if SERVER then
             local e, cap = self:NetEnergy()
             self:SetWire("Network Energy", e)
             self:SetWire("Network Max Energy", cap)
+            if k == "display" then   -- what it shows (more than one: added up; everything: energy)
+                local sa, sm = 0, 0
+                local sum = (PowerGrid.Active and AGP and AGP.Power and AGP.Power.Summary) and AGP.Power.Summary(self) or {}
+                for _, res in ipairs(self.AGPShow or { "energy" }) do
+                    local v = sum[res] or (res == "energy" and { amount = e, max = cap })
+                    if v then sa, sm = sa + v.amount, sm + v.max end
+                end
+                self:SetWire("Shown Amount", sa)
+                self:SetWire("Shown Max", sm)
+            end
         end
         self:NextThink(CurTime() + (k == "cache" and 0.1 or 1))
         return true
@@ -1113,8 +1364,9 @@ if CLIENT then
     end
     ENT.ParseSummary = parse
 
-    surface.CreateFont("AGPPowerScreen", { font = "Roboto", size = 26, weight = 700 })
-    surface.CreateFont("AGPPowerScreenSmall", { font = "Roboto", size = 20, weight = 500 })
+    -- (extended: without it GMod draws Cyrillic, č, ş, ő ... from a fallback face, mixed with Roboto in one line)
+    surface.CreateFont("AGPPowerScreen", { font = "Roboto", size = 26, weight = 700, extended = true })
+    surface.CreateFont("AGPPowerScreenSmall", { font = "Roboto", size = 20, weight = 500, extended = true })
 
     -- status / readings of the life support devices as { label, value, colour } lines (nil for the other parts)
     local function kv(str)
@@ -1123,9 +1375,22 @@ if CLIENT then
         return t
     end
     local GREEN, GREY, ORANGE, RED, WHITE = Color(90, 220, 140), Color(170, 180, 190), Color(255, 170, 60), Color(255, 120, 80), Color(220, 230, 240)
-    local function infoLines(self)
+    local function deviceLines(self)
         local k = self.AGPKind
         local L = PowerGrid.L
+        if k == "pump" then
+            -- the valve pumping (closed, Wire "Pump"): what, how much a second, and which way as seen from here
+            local set = self:GetNWFloat("agp_pump_set", 0)
+            if set == 0 then return end
+            local d = (self:GetForward() * (set > 0 and 1 or -1)):Dot(EyeAngles():Right())
+            local moved = self:GetNWFloat("agp_pump_moved", 0)
+            return { { L("agp_pw_scr_pumps", "Pumps"), PowerGrid.ResName(self:GetNWString("agp_pump_res", "energy")) .. "  " .. short(moved) .. "/s  " .. (d >= 0 and "\xE2\x86\x92" or "\xE2\x86\x90"),
+                moved > 0 and Color(90, 200, 255) or Color(255, 170, 60) } }
+        end
+        if k == "dispenser" then   -- which suit E puts on (Shift+E changes it)
+            local t = self:GetNWString("agp_disp_tier", "normal")
+            return { { L("agp_pw_scr_suit", "Gives"), L("agp_suit_" .. t, t), t == "heavy" and ORANGE or t == "light" and Color(90, 200, 255) or WHITE } }
+        end
         local st, out = self:GetNWInt("agp_st", 0), self:GetNWFloat("agp_out", 0)
         local function stat(names, ok)
             local t = names[st + 1] or "?"
@@ -1172,6 +1437,18 @@ if CLIENT then
                 { L("agp_pw_scr_use", "Energy use per second"), short(out), WHITE } }
         end
     end
+    -- a generator below its full output (Wire "Rate") says so on its screen
+    local function infoLines(self)
+        local lines = deviceLines(self)
+        if GENERATOR[self.AGPKind] then
+            local r = self:GetNWFloat("agp_rate", 100)
+            if r < 100 then
+                lines = lines or {}
+                lines[#lines + 1] = { PowerGrid.L("agp_pw_scr_rate", "Rate"), string.format("%d %%", math.Round(r)), r <= 0 and GREY or ORANGE }
+            end
+        end
+        return lines
+    end
 
     -- the panel: title, parts, one bar per resource (as many as fit into h)
     local function panel(self, w, h, rounded)
@@ -1185,12 +1462,18 @@ if CLIENT then
         if self.AGPKind == "lscore" then
             local txt = self:GetOn() and PowerGrid.L("agp_pw_scr_lson", "breathable area active") or PowerGrid.L("agp_pw_scr_lsoff", "off / no energy or oxygen")
             local col = self:GetOn() and Color(90, 220, 140) or Color(255, 120, 80)
-            if self:GetOn() then
+            local air = self:GetNWFloat("agp_ls_air", 21)
+            if self:GetNWBool("agp_ls_breach", false) then
+                txt, col = PowerGrid.L("agp_ls_breach", "bubble breached"), Color(255, 90, 70)
+            elseif self:GetOn() then
                 -- the area's temperature; blue / orange while it is uncomfortable (the suit has to heat / cool)
                 local c = self:GetNWFloat("agp_ls_temp", 20)
                 txt = txt .. "  ·  " .. temp(c)
                 if c < -10 then col = Color(120, 190, 255) elseif c > 37 then col = Color(255, 160, 80) end
             end
+            -- the oxygen in the area (yellow while it is too thin to breathe)
+            txt = txt .. "  ·  " .. PowerGrid.L("agp_pw_scr_lsair", "O2 %d %%", math.floor(air + 0.5))
+            if air < 10 and not self:GetNWBool("agp_ls_breach", false) then col = Color(255, 200, 80) end
             draw.SimpleText(txt, "AGPPowerScreenSmall", 0, y + 50, col, TEXT_ALIGN_CENTER)
             y, h = y + 30, h - 30   -- the status line takes the room of one bar (Draw made the screen taller)
         end
@@ -1250,7 +1533,9 @@ if CLIENT then
         screens = {}
         table.sort(list, function(a, b) return a.d > b.d end)
         for _, s in ipairs(list) do
-            cam.Start3D2D(s.pos, s.ang, s.scale)
+            -- (flicker films: turned by the player's own eye angles it stood edge-on - a thin line - whenever the view
+            -- looks another way than his eyes: a camera, third person, a seat, the ship view. Turned to the view)
+            cam.Start3D2D(s.pos, Angle(0, EyeAngles().y - 90, 90), s.scale)
                 panel(s.e, s.w, s.h, true)
             cam.End3D2D()
         end
@@ -1286,7 +1571,6 @@ if CLIENT then
         if info then h = h + #info * 24 end
         if self.AGPKind == "probe" then h = 52 + #info * 24 end   -- no bars at all
         local pos = self:LocalToWorld(Vector(0, 0, self:OBBMaxs().z + (sc.up or 12) + h * (sc.scale or 0.05) / 2))
-        local ang = Angle(0, LocalPlayer():EyeAngles().y - 90, 90)
-        screens[self] = { pos = pos, ang = ang, scale = sc.scale or 0.05, w = w, h = h }
+        screens[self] = { pos = pos, scale = sc.scale or 0.05, w = w, h = h }
     end
 end

@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.0
+**New**
+- A Life Support Core's area has real oxygen, shown on the suit display and the core's screen ("O2 18 %"), with Wire outputs "Air Oxygen" and "Breached". A new bubble in space starts empty and fills from the network's oxygen; it is breathable from 10 %. Switched off or out of energy it loses its air in about 5 seconds and its gravity at once. A StarCore ship's hull keeps its air. A shot or explosion on the bubble's core breaks the field for 3 seconds. On maps without planets nothing changes.
+- Suit tiers: Shift+E on the Suit Dispenser (or Wire "Suit" 1/2/3) picks light, normal or heavy, E puts it on. Light holds half the air, energy and coolant and walks faster; heavy holds twice as much, walks slower and takes less damage.
+- Every generator has a Wire input "Rate", 0-100 % of its full output, and takes only the inputs that output needs. Unwired it runs at 100 % as before.
+- The Power Valve can pump: closed, Wire "Pump" moves that much of Wire "Resource" (empty: energy) a second from its back to its front, less than 0 the other way. Output "Pumped". Unwired it is the old valve.
+- A wall display can show only what you choose: E steps through the resources, Wire "Show" takes names ("oxygen, water"), outputs "Shown Amount" and "Shown Max".
+- Admins can say !freespace to remove every player-spawned thing floating in space, !freeworld for the ones on planets. It first says how many, and removes them when you say it again within 10 seconds. Players, what they hold and map parts stay.
+
+**Fixed**
+- The screens of seven life support devices showed their status in English in every language. They are in all 12 languages now.
+- Russian, Czech, Turkish and other letters are drawn in PowerGrid's own fonts; the Connector's Shift + Reload names resources in your language.
+- A Wire value that is no number (0/0, 1/0) is ignored instead of setting the strongest setting.
+- In Automatic mode, parts parented to one base share their resources again (a parented ship fell apart into single parts).
+- The floating status screen above a part faces you in third person, in a seat, through a camera or from the ship view.
+
 ## 1.0.2
 **Servers**
 - The Connector tool now checks whose part it is. Before, anyone could link your cells into their network and drain them, or remove all your links. Admins can still link anything.

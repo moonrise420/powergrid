@@ -1,7 +1,7 @@
 -- PowerGrid: space suit HUD (air / energy / coolant + where you are). Shown when life support is active
 -- and something matters: bad air, a hot/cold place or a suit that is not full.
-surface.CreateFont("AGPLSHud", { font = "Roboto", size = 18, weight = 700 })
-surface.CreateFont("AGPLSHudSmall", { font = "Roboto", size = 15, weight = 500 })
+surface.CreateFont("AGPLSHud", { font = "Roboto", size = 18, weight = 700, extended = true })
+surface.CreateFont("AGPLSHudSmall", { font = "Roboto", size = 15, weight = 500, extended = true })
 
 -- units (each player picks their own; 0 = auto: Fahrenheit for the US and a few others, else Celsius)
 AGP = AGP or {}
@@ -81,7 +81,15 @@ local T = { name = "", status = "", temp = "", tempKey = "" }
 local fh = {}                                       -- font heights
 local vis, raw, cdt = { 100, 100, 100 }, { 100, 100, 100 }, { -1, -1, -1 }
 local gtxt, gkey = { "", "", "" }, { -1, -1, -1 }
-local S = { ok = true, temp = 20, fade = 0 }
+local S = { ok = true, temp = 20, fade = 0, air = -1, breach = false }
+-- the status words: breathable / no air; in a life support area also its oxygen, or that it is breached
+local function statusText()
+    local st = S.ok and PowerGrid.L("agp_ls_hud_breathable", "breathable") or PowerGrid.L("agp_ls_hud_noair", "no air")
+    if S.breach then st = PowerGrid.L("agp_ls_breach", "bubble breached") end
+    if S.air >= 0 then st = st .. "  ·  " .. PowerGrid.L("agp_pw_scr_lsair", "O2 %d %%", math.floor(S.air + 0.5)) end
+    return st
+end
+local function statusKey() return tostring(S.ok) .. tostring(S.breach) .. math.floor(S.air + 0.5) end
 local FA, OY = 1, 0                                 -- fade factor and slide offset of this frame
 local tmp = Color(0, 0, 0, 255)
 AGP.LSHudLayout = L                                 -- (read by the picture tests)
@@ -256,7 +264,7 @@ local function relayout()
     L.next = CurTime() + 0.5
     local sc = ScrH() / 1080
     if sc ~= L.sc or not fh.AGPLSHudL then L.sc = sc makeFonts() end
-    T.status = S.ok and PowerGrid.L("agp_ls_hud_breathable", "breathable") or PowerGrid.L("agp_ls_hud_noair", "no air")
+    T.status, L.statKey = statusText(), statusKey()
     local mode = AGP.Units.TempMode()
     if T.tempKey ~= S.temp .. "/" .. mode then T.tempKey = S.temp .. "/" .. mode T.temp = AGP.Units.Temp(S.temp) end
     L.pad, L.igap, L.cgap, L.gs, L.th = px(10), px(12), px(10), px(11), math.max(2, px(2))
@@ -400,7 +408,7 @@ do
         if sc ~= C.sc then C.sc = sc cfonts() end
         for i = 1, 3 do CT.lab[i] = PowerGrid.L(LKEY[i], LDEF[i]) end
         CT.name = T.name
-        CT.status = S.ok and PowerGrid.L("agp_ls_hud_breathable", "breathable") or PowerGrid.L("agp_ls_hud_noair", "no air")
+        CT.status, CT.statKey = statusText(), statusKey()
         local mode = AGP.Units.TempMode()
         if CT.tempKey ~= S.temp .. "/" .. mode then CT.tempKey = S.temp .. "/" .. mode CT.temp = AGP.Units.Temp(S.temp) end
         C.pad, C.chipH, C.chipPad, C.chipGap, C.dot, C.icon = cpx(12), cpx(24), cpx(11), cpx(6), cpx(7), cpx(19)
@@ -432,7 +440,7 @@ do
                 cp(BG, AC.bg) cp(EDGE, AC.edge) cp(PNL, AC.panel) cp(CTEXT, AC.text) cp(ACC2, AC.accent2)
             end
         end
-        if CurTime() > C.next or CT.name ~= T.name then crelayout() end
+        if CurTime() > C.next or CT.name ~= T.name or CT.statKey ~= statusKey() then crelayout() end   -- (the words at once with their colour)
         cFA = S.fade
         cOY = math.floor((1 - cFA) * cpx(12) + 0.5)
         cpulse = 0.5 + 0.5 * math.sin(CurTime() * 3.6)
@@ -474,13 +482,19 @@ hook.Add("HUDPaint", "AGP.LS.Hud", function()
     if IsValid(p) and p:GetNWBool("agp_ls_on", false) and p:Alive() then
         local air, energy, coolant = p:GetNWFloat("agp_air", 100), p:GetNWFloat("agp_energy", 100), p:GetNWFloat("agp_coolant", 100)
         local ok, temp = p:GetNWBool("agp_env_ok", true), p:GetNWInt("agp_env_temp", 20)
-        if not (ok and temp > -10 and temp < 37 and air >= 99.5 and energy >= 99.5 and coolant >= 99.5) then
+        local zair, breach = p:GetNWFloat("agp_zone_air", -1), p:GetNWBool("agp_zone_breach", false)
+        -- (also shown while a life support area's air is not full: it is filling up, or it is going)
+        if not (ok and temp > -10 and temp < 37 and air >= 99.5 and energy >= 99.5 and coolant >= 99.5 and not breach and (zair < 0 or zair >= 20.5)) then
             want = true
             raw[1], raw[2], raw[3] = air, energy, coolant
-            S.ok, S.temp = ok, temp
+            S.ok, S.temp, S.air, S.breach = ok, temp, zair, breach
             local name = p:GetNWString("agp_env", "")
             name = AGP.LSPlaceName(name)
-            if name == "" then name = PowerGrid.L("agp_ls_hud_suit", "Space suit") end
+            if name == "" then
+                local tier = p:GetNWString("agp_suit_tier", "normal")
+                name = tier ~= "normal" and PowerGrid.L("agp_suit_" .. tier, tier)
+                    or PowerGrid.L("agp_ls_hud_suit", "Space suit")
+            end
             if name ~= T.name then T.name = name L.next = 0 end
             for i = 1, 3 do cdt[i] = p:GetNWInt("agp_" .. KEYS[i] .. "_t", -1) end
         end
@@ -499,7 +513,7 @@ hook.Add("HUDPaint", "AGP.LS.Hud", function()
         vis[i] = vis[i] + (raw[i] - vis[i]) * k
         if math.abs(raw[i] - vis[i]) < 0.05 then vis[i] = raw[i] end
     end
-    if CurTime() > L.next or L.style ~= cvStyle:GetInt() then relayout() end
+    if CurTime() > L.next or L.style ~= cvStyle:GetInt() or L.statKey ~= statusKey() then relayout() end
     FA = S.fade
     OY = math.floor((1 - FA) * px(6) + 0.5)
     pulse = 0.5 + 0.5 * math.sin(CurTime() * 2.4)   -- one slow breath every 2.6 s

@@ -131,7 +131,7 @@ function AGP.Box(x, y, w, h)
 end
 
 -- clear modern font for the settings windows (Roboto ships with Garry's Mod)
-surface.CreateFont("AGPSettings", { font = "Roboto", size = 15, weight = 500 })
+surface.CreateFont("AGPSettings", { font = "Roboto", size = 15, weight = 500, extended = true })
 
 -- drop-down fields in the settings pages (tool menu): our own dark field with light text. The tool menu uses the
 -- player's skin, and some skins (dark themes) draw a white field with white text - unreadable.

@@ -71,7 +71,10 @@ else
 		local args = {}
 		for i = 1, net.ReadUInt(4) do
 			local a = net.ReadString()
-			args[i] = tonumber(a) or PowerGrid.L(a, a)   -- arguments may be keys themselves (part names)
+			-- arguments may be keys themselves (part names), or hold {key} pieces (resource names in a list)
+			args[i] = tonumber(a) or (a:find("{agp_", 1, true) and (a:gsub("{(agp_[%w_]+)}", function(k)
+				return PowerGrid.L(k, (k:gsub("^agp_res_", ""):gsub("_", " ")))
+			end))) or PowerGrid.L(a, a)
 		end
 		chat.AddText(Color(120, 200, 255), "[PowerGrid] ", Color(230, 235, 240), PowerGrid.L(key, fallback, unpack(args)))
 	end)

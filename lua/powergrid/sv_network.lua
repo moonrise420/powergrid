@@ -222,6 +222,61 @@ hook.Add("EntityRemoved", "AGP.Power.Remove", function(e) if P.Parts[e] then P.R
 -- cached per part for a short time (parts call Get/Consume every think); links/removals invalidate at once
 local cache = {}
 
+-- (bug hunt; suite pgstrange3): Entity:GetChildren() came back empty on the server for parts parented to a base, so in
+-- Automatic mode parts parented to one base never reached each other through it (a parented ship fell apart into
+-- single parts). The parts below each entity are listed here from the parts' own parent chains instead - a part counts
+-- below every entity above itself and above what it is welded to (so a part welded to a parented prop is reached too).
+-- Built only in Automatic / mix mode and kept like the walks (1 s, or until links / parts change): parenting calls no hook
+local below, belowAt, belowVer = {}, -1, -1
+local function addAbove(p, a)
+    local n = 0
+    while IsValid(a) and n < 32 do
+        local l = below[a]
+        if not l then l = {}; below[a] = l end
+        l[#l + 1] = p
+        a, n = a:GetParent(), n + 1
+    end
+end
+local function partsBelow(x)
+    if belowVer ~= P.Version or belowAt <= CurTime() - 1 then
+        below, belowAt, belowVer = {}, CurTime(), P.Version
+        for p in pairs(P.Parts) do
+            if IsValid(p) then
+                addAbove(p, p:GetParent())
+                for _, c in ipairs(constraint.GetTable(p) or {}) do
+                    for _, en in pairs(c.Entity or {}) do
+                        local o = en.Entity
+                        if IsValid(o) and o ~= p then addAbove(p, o:GetParent()) end
+                    end
+                end
+            end
+        end
+    end
+    return below[x]
+end
+
+-- the parts a part shares with directly: its links (Manual / Mix), what it is welded / constrained / parented to (Automatic / Mix)
+local function neighbours(x, m)
+    local nb = {}
+    if m == 1 or m == 3 then for o in pairs(x.AGPLinks or {}) do if linked(x, o) then nb[#nb + 1] = o end end end   -- AGP: both sides
+    if m == 2 or m == 3 then
+        -- (code review): only the parts directly constrained to this one - GetAllConstrainedEntities gave the whole
+        -- contraption, so a closed valve between two welded halves separated nothing
+        for _, c in ipairs(constraint.GetTable(x) or {}) do
+            for _, en in pairs(c.Entity or {}) do
+                local o = en.Entity
+                if IsValid(o) and o ~= x then nb[#nb + 1] = o end
+            end
+        end
+        if IsValid(x:GetParent()) then nb[#nb + 1] = x:GetParent() end
+        for _, ch in ipairs(x:GetChildren()) do nb[#nb + 1] = ch end
+        for _, p in ipairs(partsBelow(x) or {}) do nb[#nb + 1] = p end   -- see partsBelow
+    end
+    return nb
+end
+-- the valve's pump asks which parts sit at each of its two ends
+function P.Neighbours(x) return IsValid(x) and neighbours(x, mode()) or {} end
+
 -- AGP: the walk itself, also for P.Connected: { ents = parts with resources, all = everything it reached }
 local function walk(e)
     local c = cache[e]
@@ -234,22 +289,9 @@ local function walk(e)
         if IsValid(x) then
             P.OwnTables(x)   -- AGP: never a storage shared with a copy
             ents[#ents + 1] = x
-            local nb = {}
             -- a closed pump/valve separates the networks: nothing flows through it
             local closed = x.AGPPump and not x.AGPPumpOn
-            if not closed and (m == 1 or m == 3) then for o in pairs(x.AGPLinks or {}) do if linked(x, o) then nb[#nb + 1] = o end end end   -- AGP: both sides
-            if not closed and (m == 2 or m == 3) then
-                -- (code review): only the parts directly constrained to this one - GetAllConstrainedEntities gave the whole
-                -- contraption, so a closed valve between two welded halves separated nothing
-                for _, c in ipairs(constraint.GetTable(x) or {}) do
-                    for _, en in pairs(c.Entity or {}) do
-                        local o = en.Entity
-                        if IsValid(o) and o ~= x then nb[#nb + 1] = o end
-                    end
-                end
-                if IsValid(x:GetParent()) then nb[#nb + 1] = x:GetParent() end
-                for _, ch in ipairs(x:GetChildren()) do nb[#nb + 1] = ch end
-            end
+            local nb = closed and {} or neighbours(x, m)
             for _, o in ipairs(nb) do
                 if IsValid(o) and not seen[o] then seen[o] = true; queue[#queue + 1] = o end
             end
@@ -267,7 +309,13 @@ function P.Network(e) return walk(e).ents end
 hook.Add("EntityRemoved", "AGP.Power.CacheDrop", function(e) cache[e] = nil end)   -- the cache kept removed parts
 
 -- the RD-style functions (sv_bridge.lua, and Ascension Gates' StarGate.WireRD) -------------------------------------------------------
+-- (bug hunt; suite pgstrange): an amount that is no number (0/0 from another addon or a Wire value) made a store "nan" in
+-- the 64-bit game - math.max(0, nan) is nan there, so the "nothing below 0" guard let it through, and every reading of that
+-- network was nan from then on. Such an amount counts as 0
+local function amountOf(x) return (isnumber(x) and x == x) and x or 0 end
+
 function P.AddResource(self, res, max, default)
+    max, default = amountOf(max), amountOf(default)
     local e = isentity(self) and self or self.Entity   -- AGP: a pasted copy's self.Entity can be the original
     P.Register(e)
     local r = e.AGPRes[res]
@@ -312,48 +360,50 @@ end
 -- take from the network: own storage first, then the others. Returns what was really taken.
 function P.ConsumeResource(self, res, amount)
     local e = isentity(self) and self or self.Entity   -- AGP: a pasted copy's self.Entity can be the original
-    amount = math.max(0, amount or 0)
+    amount = math.max(0, amountOf(amount))
     if amount <= 0 or not P.Parts[e] then return 0 end
-    local left = amount
+    -- (bug hunt; suite pgstrange3): the answer is what really moved - "amount - left" was inf - inf = nan when another
+    -- addon or a Wire value asked for an endless amount (1/0)
+    local left, moved = amount, 0
     local own = e.AGPRes[res]
     if own and own.amount > 0 then
-        local t = math.min(own.amount, left); own.amount = own.amount - t; left = left - t
+        local t = math.min(own.amount, left); own.amount = own.amount - t; left = left - t; moved = moved + t
     end
     if left > 0 then
         for _, x in ipairs(P.Network(e)) do
             local r = x ~= e and x.AGPRes[res]
             if r and r.amount > 0 then
-                local t = math.min(r.amount, left); r.amount = r.amount - t; left = left - t
+                local t = math.min(r.amount, left); r.amount = r.amount - t; left = left - t; moved = moved + t
                 if left <= 0 then break end
             end
         end
     end
-    return amount - left
+    return moved
 end
 
 -- put into the network: own storage first, then the others (up to their capacity). Returns what fit.
 function P.SupplyResource(self, res, amount)
     local e = isentity(self) and self or self.Entity   -- AGP: a pasted copy's self.Entity can be the original
-    amount = math.max(0, amount or 0)
+    amount = math.max(0, amountOf(amount))
     if amount <= 0 then return 0 end
     P.Register(e)
-    local left = amount
+    local left, moved = amount, 0   -- (what really fit; see ConsumeResource)
     local own = e.AGPRes[res]
     if own then
         local t = math.min(own.max - own.amount, left)
-        if t > 0 then own.amount = own.amount + t; left = left - t end
+        if t > 0 then own.amount = own.amount + t; left = left - t; moved = moved + t end
     end
     if left > 0 then
         for _, x in ipairs(P.Network(e)) do
             local r = x ~= e and x.AGPRes[res]
             if r then
                 local t = math.min(r.max - r.amount, left)
-                if t > 0 then r.amount = r.amount + t; left = left - t end
+                if t > 0 then r.amount = r.amount + t; left = left - t; moved = moved + t end
                 if left <= 0 then break end
             end
         end
     end
-    return amount - left
+    return moved
 end
 
 -- connected = shares a network with at least one other part (generators only produce when connected)

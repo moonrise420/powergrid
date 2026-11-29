@@ -164,7 +164,9 @@ function TOOL:Reload(tr)
     if ply:KeyDown(IN_SPEED) then   -- Shift + Reload: what the network holds
         local sum, n = AGP.Power.Summary(e)
         local t = {}
-        for res, v in SortedPairs(sum) do t[#t + 1] = res .. " " .. math.floor(v.amount) .. "/" .. math.floor(v.max) end
+        -- (bug hunt: the resource names came in English for every player - the server knows no player's language.
+        -- Each name goes as {key}, the player's PowerGrid translates it: powergrid/sh_texts.lua)
+        for res, v in SortedPairs(sum) do t[#t + 1] = "{agp_res_" .. tostring(res):gsub("[^%w]+", "_") .. "} " .. math.floor(v.amount) .. "/" .. math.floor(v.max) end
         say(ply, "agp_msg_link_summary", "%d parts: %s", n, #t > 0 and table.concat(t, ", ") or "agp_msg_link_nothing")
     else
         AGP.Power.UnlinkAll(e)

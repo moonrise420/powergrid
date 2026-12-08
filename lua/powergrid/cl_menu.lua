@@ -86,6 +86,7 @@ hook.Add("PopulatePowerGrid", "PowerGrid.Spawn", function(content, tree)
 						material = PowerGrid.IconOf(p.class),
 						admin = p.t.AdminOnly or p.t.AGPAdminOnly, -- AGP: + AGPAdminOnly (the Black Hole Cache had no admin badge)
 					})
+					if IsValid(icon) then icon:SetTooltip(PowerGrid.TipOf(p.class, (p.t.AGPNameKey and L(p.t.AGPNameKey, p.t.PrintName)) or p.t.PrintName or p.class)) end
 					if p.cmd and IsValid(icon) then   -- spawned by its own addon's command
 						icon.DoClick = function()
 							RunConsoleCommand(p.cmd, p.class)
@@ -173,4 +174,17 @@ end
 
 hook.Add("PopulateToolMenu", "PowerGrid.About", function()
 	spawnmenu.AddToolMenuOption("SpaceGrid", "Settings", "powergrid_about", L("agp_pg_about_title", "About PowerGrid"), "", "", about)
+end)
+
+-- the same line in GMod's own Entities tab (and every other list that shows a PowerGrid part as an entity icon)
+hook.Add("Initialize", "PowerGrid.EntityTips", function()
+	local make = spawnmenu.GetContentType and spawnmenu.GetContentType("entity")
+	if not make then return end
+	spawnmenu.AddContentType("entity", function(container, obj)
+		local icon = make(container, obj)
+		if IsValid(icon) and obj and obj.spawnname and PowerGrid.DescOf(obj.spawnname) then
+			icon:SetTooltip(PowerGrid.TipOf(obj.spawnname, obj.nicename or obj.spawnname))
+		end
+		return icon
+	end)
 end)

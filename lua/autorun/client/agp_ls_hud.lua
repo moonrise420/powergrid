@@ -85,11 +85,11 @@ local S = { ok = true, temp = 20, fade = 0, air = -1, breach = false }
 -- the status words: breathable / no air; in a life support area also its oxygen, or that it is breached
 local function statusText()
     local st = S.ok and PowerGrid.L("agp_ls_hud_breathable", "breathable") or PowerGrid.L("agp_ls_hud_noair", "no air")
-    if S.breach then st = PowerGrid.L("agp_ls_breach", "bubble breached") end
+    if S.breach then st = S.ship and PowerGrid.L("agp_ls_hull_breached", "hull breached") or PowerGrid.L("agp_ls_breach", "bubble breached") end
     if S.air >= 0 then st = st .. "  ·  " .. PowerGrid.L("agp_pw_scr_lsair", "O2 %d %%", math.floor(S.air + 0.5)) end
     return st
 end
-local function statusKey() return tostring(S.ok) .. tostring(S.breach) .. math.floor(S.air + 0.5) end
+local function statusKey() return tostring(S.ok) .. tostring(S.breach) .. tostring(S.ship) .. math.floor(S.air + 0.5) end
 local FA, OY = 1, 0                                 -- fade factor and slide offset of this frame
 local tmp = Color(0, 0, 0, 255)
 AGP.LSHudLayout = L                                 -- (read by the picture tests)
@@ -488,6 +488,7 @@ hook.Add("HUDPaint", "AGP.LS.Hud", function()
             want = true
             raw[1], raw[2], raw[3] = air, energy, coolant
             S.ok, S.temp, S.air, S.breach = ok, temp, zair, breach
+            S.ship = p:GetNWBool("agp_zone_ship", false)
             local name = p:GetNWString("agp_env", "")
             name = AGP.LSPlaceName(name)
             if name == "" then

@@ -38,6 +38,23 @@ function PowerGrid.L(key, fallback, ...)
 	return text
 end
 
+-- one short line on what a part does (lang key agp_desc_<its kind>, or the class's own ENT.AGPDescKey); nil when it has none
+function PowerGrid.DescOf(class)
+	local st = scripted_ents.GetStored(class)
+	local t = st and st.t
+	local en = load("en") or {}
+	local key = t and (t.AGPDescKey or (t.AGPKind and ("agp_desc_" .. t.AGPKind)))
+	if not (key and en[key]) then key = "agp_desc_cls_" .. class end   -- (parts of other addons shown in our tab)
+	if not en[key] then return nil end
+	return PowerGrid.L(key)
+end
+
+-- name + that line, for a tooltip
+function PowerGrid.TipOf(class, name)
+	local d = PowerGrid.DescOf(class)
+	return d and (name .. "\n" .. d) or name
+end
+
 function PowerGrid.ResName(res)
 	return PowerGrid.L("agp_res_" .. tostring(res):gsub("[^%w]+", "_"), res)
 end

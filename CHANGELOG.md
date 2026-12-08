@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+**New**
+- Hull breach on StarCore ships: a badly hit ship loses its air toward the outside air (harmless where that air is breathable). The suit display and the core screen say "Hull breached". Admin setting, on by default.
+- Every part has a short description when the mouse rests on it in the spawn menu.
+
 ## 1.1.0
 **New**
 - A Life Support Core's area has real oxygen, shown on the suit display and the core's screen ("O2 18 %"), with Wire outputs "Air Oxygen" and "Breached". A new bubble in space starts empty and fills from the network's oxygen; it is breathable from 10 %. Switched off or out of energy it loses its air in about 5 seconds and its gravity at once. A StarCore ship's hull keeps its air. A shot or explosion on the bubble's core breaks the field for 3 seconds. On maps without planets nothing changes.

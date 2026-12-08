@@ -39,6 +39,9 @@ local cvNoclip = CreateConVar("agp_ls_noclip", "1", FLAGS, "PowerGrid life suppo
 -- suit. Before, a seat in open space always had air (GMod moves a seated player as noclip, the suit skipped him).
 --
 local cvSeats = CreateConVar("agp_ls_seats", "1", FLAGS, "PowerGrid life support: 1 = in space a player in a seat needs air like on foot (ship life support or suit), 0 = seats always have air", 0, 1)
+-- a StarCore ship's hull holds its Life Support Core's air until it is holed (agp_power_base.lua ENT:LSBreached); 0 =
+-- the hull never leaks
+CreateConVar("agp_ls_hull_breach", "1", FLAGS, "PowerGrid life support: 1 = a badly damaged StarCore ship loses its air (hull breach), 0 = the hull never leaks", 0, 1)
 
 LS.Planets = LS.Planets or {}
 LS.Stars = LS.Stars or {}
@@ -588,6 +591,7 @@ local function sync(p, s, env, drain, airOK, wet, mode)
     p:SetNWString("agp_suit_tier", s.tier or "normal")
     p:SetNWFloat("agp_zone_air", env.zone and (env.o2 or 21) or -1)   -- the air of a life support area, for the HUD
     p:SetNWBool("agp_zone_breach", env.zone and env.zone.LSBreached and env.zone:LSBreached() or false)
+    p:SetNWBool("agp_zone_ship", env.zone and env.zone.LSShip and env.zone:LSShip() ~= nil or false)   -- (the HUD says "hull breached")
     -- for the HUD's place line: 1 = full simulation, 2 = water only; wet = head under water; the air and pressure and
     -- gravity of the place (percent / pressure / g)
     p:SetNWInt("agp_ls_mode", mode)

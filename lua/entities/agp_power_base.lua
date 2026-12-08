@@ -348,13 +348,36 @@ if SERVER then
         end
         return math.max(0.05, ((self.Radius or 500) / 500) ^ 3)
     end
-    function ENT:LSBreached() return not self:LSShip() and (self.LSBreachUntil or 0) > CurTime() end
+    -- a StarCore ship's hull holds the air until it is holed (setting agp_ls_hull_breach, on by default): below a quarter
+    -- of its hull, knocked out or destroyed, and for 3 s after one hit that takes 5 % of the hull or more at once
+    local cvHullBreach
+    function ENT:LSBreached()
+        local core = self:LSShip()
+        if not core then return (self.LSBreachUntil or 0) > CurTime() end
+        cvHullBreach = cvHullBreach or GetConVar("agp_ls_hull_breach")
+        if not (cvHullBreach and cvHullBreach:GetBool()) then return false end
+        if core.Disabled or core.Destroyed then return true end
+        if (self.LSBreachUntil or 0) > CurTime() then return true end
+        local max = core.HullMax or 0
+        return max > 0 and (core.Hull or max) < max * 0.25
+    end
     function ENT:LSAirTick(ok, inside)
         local ls = AGP and AGP.LS
         local out = ls and ls.EnvAt and ls.EnvAt(self:WorldSpaceCenter(), true) or {}
         local outO2 = out.planet and out.planet.o2 or (out.space and 0) or (out.breathable and AIR_FULL or 0)
         local air = self.LSAir or outO2
         local k = self:LSVolume()
+        local ship = self:LSShip()
+        if ship and ship.HullMax and ship.HullMax > 0 then   -- one big hit on the ship holes the hull for a moment
+            local hull = ship.Hull or ship.HullMax
+            if self.LSLastHull and self.LSLastShip == ship and self.LSLastHull - hull >= ship.HullMax * 0.05 then
+                self.LSBreachUntil = CurTime() + ((PowerGrid.LSAir and PowerGrid.LSAir.breach) or 3)
+            end
+            self.LSLastHull, self.LSLastShip = hull, ship
+        else
+            self.LSLastHull, self.LSLastShip = nil, nil
+        end
+        self:SetNWBool("agp_ls_onship", ship ~= nil)
         local breach = self:LSBreached()
         if ok and not breach then
             if air < AIR_FULL then
@@ -637,7 +660,7 @@ if SERVER then
     -- original's network), the gravity zone (a pasted regulator never made its own: no gravity). They are rebuilt by
     -- the part itself, so a copy leaves them behind
     local RUNTIME = { "AGPSBZone", "AGPZone", "netid", "LSShipCore", "LSShipTime", "AGPClimCore", "AGPClimTime",
-        "AGPClimLoad", "AGPScoopPos", "AGPScoopT", "AGPNextShow", "AGPRDNode", "LSAir", "LSBreachUntil", "LSWorking" }
+        "AGPClimLoad", "AGPScoopPos", "AGPScoopT", "AGPNextShow", "AGPRDNode", "LSAir", "LSBreachUntil", "LSWorking", "LSLastHull", "LSLastShip" }
     function ENT:OnEntityCopyTableFinish(data)
         for _, k in ipairs(RUNTIME) do data[k] = nil end
     end
@@ -1464,7 +1487,7 @@ if CLIENT then
             local col = self:GetOn() and Color(90, 220, 140) or Color(255, 120, 80)
             local air = self:GetNWFloat("agp_ls_air", 21)
             if self:GetNWBool("agp_ls_breach", false) then
-                txt, col = PowerGrid.L("agp_ls_breach", "bubble breached"), Color(255, 90, 70)
+                txt, col = self:GetNWBool("agp_ls_onship", false) and PowerGrid.L("agp_ls_hull_breached", "hull breached") or PowerGrid.L("agp_ls_breach", "bubble breached"), Color(255, 90, 70)
             elseif self:GetOn() then
                 -- the area's temperature; blue / orange while it is uncomfortable (the suit has to heat / cool)
                 local c = self:GetNWFloat("agp_ls_temp", 20)

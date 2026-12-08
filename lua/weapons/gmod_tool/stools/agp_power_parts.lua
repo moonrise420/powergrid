@@ -141,7 +141,7 @@ function TOOL.BuildCPanel(panel)
             local b = grid:Add("DImageButton")
             b:SetSize(64, 64)
             b:SetImage(PowerGrid.IconOf and PowerGrid.IconOf(cls) or ("entities/" .. cls .. ".png"))
-            b:SetTooltip(name)
+            b:SetTooltip(PowerGrid.TipOf and PowerGrid.TipOf(cls, name) or name)
             b.DoClick = function() RunConsoleCommand("agp_power_parts_class", cls); surface.PlaySound("ui/buttonclickrelease.wav") end
             b.PaintOver = function(self2, w, h)
                 if (GetConVarString("agp_power_parts_class") == cls) then

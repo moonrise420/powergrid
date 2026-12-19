@@ -931,7 +931,7 @@ hook.Add("EntityTakeDamage", "PowerGrid.CoreShipNoDrown", function(ply, dmg)
     if ply:WaterLevel() >= 3 and LS.InCoreShip(ply) then return true end
 end)
 
--- (owner's tracker, "still missing vs Spacebuild"): Spacebuild's admin clean-up chat commands (SB.RemoveSBProps, admins
+-- (the author's tracker, "still missing vs Spacebuild"): Spacebuild's admin clean-up chat commands (SB.RemoveSBProps, admins
 -- only). "!freespace" removes every player-spawned thing floating in space, "!freeworld" every one on a planet.
 -- Players, what they hold or wear (anything a player is the engine owner of: weapons, view model, hands), map parts and
 -- things nobody owns (gates the map placed) stay. Ours asks first: it says

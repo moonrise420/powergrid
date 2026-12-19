@@ -10,6 +10,8 @@ ENT.AGPKind = "node"
 ENT.AGPModel = "models/agp_power/agp_node_xs.mdl"
 ENT.AGPCapacity = 0
 ENT.AGPRate = 0
-ENT.AGPSurface = { pos = Vector(-4.88, 0, 9.95), w = 15.6, h = 9.1, tilt = 20 }
+-- the screen stands 0.45 in front of the model's screen face along its normal (it was 0.1: two surfaces almost in one plane
+-- fight for the depth and flicker when the view turns - z-fighting)
+ENT.AGPSurface = { pos = Vector(-4.58, 0, 10.14), w = 15.6, h = 9.1, tilt = 20 }
 list.Set("CAP.Entity", ENT.PrintName, ENT)
 if SERVER then AddCSLuaFile() end

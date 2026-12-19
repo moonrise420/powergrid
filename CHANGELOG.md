@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+**Fixed**
+- The screens of the power nodes and energy displays could flicker when the view turned; they now sit clear of the model's screen face.
+
 ## 1.1.1
 **New**
 - Hull breach on StarCore ships: a badly hit ship loses its air toward the outside air (harmless where that air is breathable). The suit display and the core screen say "Hull breached". Admin setting, on by default.

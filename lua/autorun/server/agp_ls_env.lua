@@ -1001,3 +1001,32 @@ hook.Add("PlayerSay", "PowerGrid.FreeSpace", function(ply, text)
             or "%d things on planets would be removed, other players' builds too. Say !freeworld again within 10 seconds to do it.", #list)
     end
 end)
+
+-- interiors of the Doors framework (MattJeanes' TARDIS and other Doors addons) stand far away from their outside,
+-- where the space simulation found vacuum. They count like our own ship interiors (LS.Interiors): inside is the air of
+-- the place where the outside stands, with gravity. A TARDIS with its power on keeps its own air (as TARDIS does
+-- itself with Spacebuild); without an outside found, the room is breathable.
+--
+function LS.AddDoorsInterior(e)
+    if not IsValid(e) or e.AGPLSInterior or not isfunction(e.PositionInside) then return end
+    e.AGPLSInterior = true
+    local function name()
+        local ext = e.exterior
+        return (IsValid(ext) and ext.PrintName) or e.PrintName or ""   -- (the addon's own name, e.g. "TARDIS")
+    end
+    table.insert(LS.Interiors, { ent = e,
+        contains = function(pos) return e:PositionInside(pos) == true end,
+        outside = function() local ext = e.exterior if IsValid(ext) then return ext:WorldSpaceCenter() end end,
+        inside = function()
+            local ext = e.exterior
+            local powered = IsValid(ext) and isfunction(e.GetPower) and e:GetPower() == true
+            if powered or not IsValid(ext) then
+                return { name = name(), breathable = true, gravity = 1, temp = 295, space = false, interior = e }
+            end
+        end })
+end
+hook.Add("OnEntityCreated", "PowerGrid.DoorsInterior", function(e)
+    timer.Simple(0, function()
+        if IsValid(e) and e.PositionInside and (e:GetClass() == "gmod_door_interior" or scripted_ents.IsBasedOn(e:GetClass(), "gmod_door_interior")) then LS.AddDoorsInterior(e) end
+    end)
+end)

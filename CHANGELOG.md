@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.4
+**Fixed**
+- On a space map the console room of a TARDIS (MattJeanes' TARDIS, and other addons built on its Doors framework) counted as open space, because TARDIS builds the room far away in the sky. The suit's air ran out inside and health went down. The room now counts like the inside of an Ascension Gates ship: while the TARDIS has power it has air and gravity; without power it has the air of the place where the TARDIS stands (the same rule TARDIS uses with Spacebuild).
+
 ## 1.1.3
 **Changed**
 - PowerGrid always runs its own network, also with Spacebuild / CAF installed. Before, Spacebuild's Resource Distribution took over as soon as Spacebuild was installed, and ZPMs could give no power there. Spacebuild's network is used only when an admin switches "Always PowerGrid" off in the settings (new setting agp_power_use_rd; the old agp_power_backend is no longer read, so a value saved by an older version does not keep a server on Spacebuild's network). An admin with Spacebuild installed is told once in chat.

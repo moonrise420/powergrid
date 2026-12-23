@@ -108,7 +108,7 @@ local function build(panel)
     panel:ClearControls()
     if panel.SetLabel then panel:SetLabel(L("agp_pw_title", "PowerGrid")) end
     panelRef = panel
-    panel:Help(L("agp_pw_help", "PowerGrid is the energy network of Ascension Gates. Without Spacebuild, gates, shields, weapons and ships take their power from it: ZPMs, generators and storages feed it."))
+    panel:Help(L("agp_pw_help", "PowerGrid is the energy network. Every part (and the machines of other addons, e.g. Ascension Gates) takes its power from it, also with Spacebuild installed: generators and energy cells feed it."))
     panel.AGPStatus = panel:Help("")
     panel.AGPStatus:SetTextColor(Color(255, 190, 80))
     panel:Help(L("agp_pw_mode", "How parts connect (server setting):"))
@@ -121,8 +121,8 @@ local function build(panel)
         panel.AGPModeButtons[#panel.AGPModeButtons + 1] = b
     end
     panel.AGPBackend = panel:Button("")
-    panel.AGPBackend.DoClick = function() set("agp_power_backend", state.backend == 1 and 0 or 1) end
-    panel.AGPBackend:SetTooltip(L("agp_pw_tip_backend", "On: use PowerGrid even when Spacebuild is installed (after a map change)."))
+    panel.AGPBackend.DoClick = function() set("agp_power_use_rd", state.backend == 1 and 1 or 0) end   -- (on = 0, the default)
+    panel.AGPBackend:SetTooltip(L("agp_pw_tip_backend", "On (default): PowerGrid's own network, also when Spacebuild is installed. Off: Spacebuild's network when it is installed (after a map change)."))
     if scripted_ents.GetStored("agp_blackhole_cache") then   -- the Black Hole Cache addon is installed
         panel.AGPCache = panel:Button("")
         panel.AGPCache.DoClick = function() set("agp_blackhole_cache_everyone", state.cacheEveryone and 0 or 1) end
@@ -214,4 +214,19 @@ hook.Add("PopulateToolMenu", "AGP.PowerSettings", function()
     -- SpaceGrid's own settings (power + life support) live only in the SpaceGrid tab; the Stargate settings stay in
     -- Ascension Gates > Config
     spawnmenu.AddToolMenuOption("SpaceGrid", "Settings", "agp_power_settings", L("agp_pw_title", "PowerGrid"), "", "", build)
+end)
+
+-- (PowerGrid always uses its own network, also with Spacebuild installed): an admin is told once (on this PC) that
+-- Spacebuild was found and PowerGrid still runs its own network - the settings page's "Always PowerGrid" switches to
+-- Spacebuild's network
+hook.Add("InitPostEntity", "PowerGrid.SpacebuildHint", function()
+    timer.Simple(8, function()
+        if not (PowerGrid.SpacebuildInstalled and IsValid(LocalPlayer())) then return end
+        if not (LocalPlayer():IsAdmin() or game.SinglePlayer()) then return end
+        local rd, mode = GetConVar("agp_power_use_rd"), GetConVar("agp_power_mode")
+        if (rd and rd:GetInt() == 1) or (mode and mode:GetInt() == 0) then return end
+        if cookie.GetNumber("powergrid_sb_hint", 0) == 1 then return end
+        cookie.Set("powergrid_sb_hint", "1")
+        chat.AddText(Color(255, 190, 80), "[PowerGrid] ", color_white, L("agp_pw_sb_found", "Spacebuild found: PowerGrid uses its own network."))
+    end)
 end)

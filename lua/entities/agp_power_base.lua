@@ -259,8 +259,8 @@ if SERVER then
     -- energy of the network this part is in. With Spacebuild running a node IS the network (it holds nothing itself),
     -- so it asks Resource Distribution for the network's totals (before: the node showed 0 / 0)
     function ENT:NetEnergy()
-        if self.IsNode and self.netid and CAF and CAF.GetAddon then
-            local RD = CAF.GetAddon("Resource Distribution")
+        if self.IsNode and self.netid and PowerGrid.RD3() then
+            local RD = PowerGrid.RD3()
             if RD and RD.GetNetResourceAmount then
                 return RD.GetNetResourceAmount(self.netid, "energy") or 0, RD.GetNetNetworkCapacity(self.netid, "energy") or 0
             end
@@ -691,8 +691,8 @@ if SERVER then
         if self.AGPKind ~= "node" or not IsValid(e) then return end
         if e:IsPlayer() or e:IsWorld() then return end
         if not self:AGPMayLink(e) then return end   -- AGP: (see above)
-        if self.IsNode and self.netid and CAF and CAF.GetAddon then   -- Spacebuild network: link it to this node
-            local RD = CAF.GetAddon("Resource Distribution")
+        if self.IsNode and self.netid and PowerGrid.RD3() then   -- Spacebuild network: link it to this node
+            local RD = PowerGrid.RD3()
             if not RD or e.IsNode or e.AGPRDNode == self then return end
             if table.Count(RD.GetEntityTable(e) or {}) == 0 then return end
             RD.Link(e, self.netid)
@@ -1367,7 +1367,8 @@ if SERVER then
     function ENT:OnRemove()
         if self.AGPKind == "lscore" then self:LSSetZone(false) end
         if self.AGPKind == "gravity" then self:GravityZone(false) end
-        if self.IsNode and CAF and CAF.GetAddon("Resource Distribution") then CAF.GetAddon("Resource Distribution").RemoveRDEntity(self) end
+        -- (only a node that really is on Spacebuild's network; before, every node told Resource Distribution)
+        if self.IsNode and self.netid and PowerGrid.RD3() then PowerGrid.RD3().RemoveRDEntity(self) end
         if PowerGrid.Bridge then PowerGrid.Bridge.Remove(self) end
     end
 end

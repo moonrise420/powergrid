@@ -4,7 +4,7 @@ util.AddNetworkString("agp_power_set")
 
 local SETTINGS = {
     agp_power_mode = { min = 0, max = 3 },
-    agp_power_backend = { min = 0, max = 1 },
+    agp_power_use_rd = { min = 0, max = 1 },   -- replaces agp_power_backend (0 = own network, the default)
     agp_blackhole_cache_everyone = { min = 0, max = 1 },
     agp_allow_infinite_power = { min = 0, max = 1 },
     agp_zpm_overload = { min = 0, max = 1 },
@@ -27,7 +27,7 @@ local function sendState(p)
     local function get(n) local cv = GetConVar(n) return cv and cv:GetInt() or 0 end
     net.Start("agp_power_state")
     net.WriteUInt(get("agp_power_mode"), 3)
-    net.WriteUInt(get("agp_power_backend"), 2)
+    net.WriteUInt(get("agp_power_use_rd") == 1 and 0 or 1, 2)   -- "always PowerGrid" (the page's button)
     net.WriteBool(get("agp_blackhole_cache_everyone") == 1)
     net.WriteBool(PowerGrid.Active == true)   -- running right now
     net.WriteBool(PowerGrid.RD3() ~= nil) -- Spacebuild/RD in use

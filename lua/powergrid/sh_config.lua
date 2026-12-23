@@ -1,11 +1,17 @@
 -- PowerGrid: settings, and which network runs.
 --   agp_power_mode     0 = off (free energy), 1 = manual (link tool, nodes), 2 = automatic (welded parts share), 3 = mix
---   agp_power_backend  0 = use Spacebuild/RD when it is installed, 1 = always PowerGrid's own network
--- (the convar names stay as they were inside Ascension Gates, so server configs keep working)
--- Decided once at start: a change needs a map change.
+--   agp_power_use_rd   0 = PowerGrid's own network, also with Spacebuild installed (default), 1 = Spacebuild's Resource
+--                      Distribution when it is installed (before, that was the default as agp_power_backend 0) (the convar
+-- names stay as they were inside Ascension Gates, so server configs keep working) Decided
+-- once at start: a change needs a map change.
 local FLAGS = { FCVAR_ARCHIVE, FCVAR_REPLICATED }
 local cvMode = CreateConVar("agp_power_mode", "1", FLAGS, "PowerGrid: 0 = off (free energy), 1 = manual (link tool), 2 = automatic (welded parts share), 3 = mix", 0, 3)
-local cvBackend = CreateConVar("agp_power_backend", "0", FLAGS, "PowerGrid: 0 = use Spacebuild/RD when installed, 1 = always use PowerGrid's own network", 0, 1)
+-- (PowerGrid always uses its own network, also with Spacebuild installed): a player's ZPMs gave no power with Spacebuild
+-- installed, because PowerGrid then handed every part to Spacebuild's Resource Distribution. Its own network is the
+-- default now. The old setting agp_power_backend is not read any more (servers kept a saved 0 = the old way); it is
+-- still created so old configs and scripts that set it find it. Spacebuild's network only on purpose:
+local cvUseRD = CreateConVar("agp_power_use_rd", "0", FLAGS, "PowerGrid: 0 = always PowerGrid's own network (default), 1 = Spacebuild's Resource Distribution when it is installed", 0, 1)
+CreateConVar("agp_power_backend", "1", FLAGS, "PowerGrid: no longer used (see agp_power_use_rd)", 0, 1)
 if SERVER and not ConVarExists("agp_blackhole_cache_everyone") then
 	CreateConVar("agp_blackhole_cache_everyone", "0", { FCVAR_ARCHIVE }, "PowerGrid: 1 = every player may spawn the Black Hole Cache (default: admins only)")
 end
@@ -21,8 +27,10 @@ local function rdInstalled()
 end
 
 PowerGrid.SpacebuildInstalled = rdInstalled()
--- our own network runs (else: Spacebuild's Resource Distribution, or nothing when the mode is 0)
-PowerGrid.Active = cvMode:GetInt() > 0 and (not PowerGrid.SpacebuildInstalled or cvBackend:GetInt() == 1)
+-- Spacebuild's Resource Distribution carries the energy instead of us (only when an admin chose it: agp_power_use_rd 1)
+PowerGrid.UseSpacebuildRD = PowerGrid.SpacebuildInstalled and cvUseRD:GetInt() == 1
+-- our own network runs (else: Spacebuild's Resource Distribution, or free energy when the mode is 0)
+PowerGrid.Active = cvMode:GetInt() > 0 and not PowerGrid.UseSpacebuildRD
 
 -- "a, b ,c" -> { "a", "b", "c" } (trimmed, empty parts left out)
 function PowerGrid.Split(s, sep)
@@ -36,7 +44,7 @@ end
 
 -- CAF Resource Distribution, when it carries the energy instead of us
 function PowerGrid.RD3()
-	if PowerGrid.Active then return nil end
+	if PowerGrid.Active or not PowerGrid.UseSpacebuildRD then return nil end
 	return CAF and CAF.GetAddon and CAF.GetAddon("Resource Distribution") or nil
 end
 

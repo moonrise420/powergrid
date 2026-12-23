@@ -2,9 +2,9 @@
 --   agp_ls_space 0 = off, 1 = space maps only (default), 2 = every map (outside ships/bubbles is vacuum)
 --   agp_ls_water 1 (default) = where the space simulation is off, the suit still runs in a "water only" form Space maps
 -- describe their planets with logic_case entities ("planet" / "planet2" / "cube", the Spacebuild format): radius,
--- gravity, atmosphere, temperatures (Kelvin), gas mix. Outside a planet is space: vacuum, -270 C, no gravity. Inside a
--- Life Support Core's area (the whole StarCore ship or a bubble) it is breathable, 20 C, normal gravity. The suit
--- (air / energy / coolant, 0..100) drains where you could not survive and hurts at 0. Air refills by itself in
+-- gravity, atmosphere, temperatures (Kelvin), gas mix. Outside a planet is space: vacuum, -270 C, no gravity. Inside
+-- a Life Support Core's area (the whole StarCore ship or a bubble) it is breathable, 20 C, normal gravity. The
+-- suit (air / energy / coolant, 0..100) drains where you could not survive and hurts at 0. Air refills by itself in
 -- breathable air; the Suit Dispenser refills everything.
 --
 -- API for devices (names fixed - the devices code against exactly these):
@@ -30,10 +30,10 @@ local cvPressure = CreateConVar("agp_ls_pressure", "1", FLAGS, "PowerGrid life s
 local cvStars = CreateConVar("agp_ls_stars", "1", FLAGS, "PowerGrid life support: 1 = star heat zones, sunburn and the kill zone", 0, 1)
 local cvGasUse = CreateConVar("agp_ls_gas_use", "1", FLAGS, "PowerGrid life support: 1 = breathing uses up the oxygen of a planet (only small ones notice)", 0, 1)
 -- The new rules (water, pressure, stars, gas use, noclip 1, prop gravity) are ON by default since their game tests passed (suites
--- lsenv_* / lsenv_mix): without Spacebuild ours behaves like Spacebuild out of the box; with Spacebuild's life support running
--- (and agp_ls_backend 0) none of them runs (LS.SpacebuildLSRuns). Spacebuild's own default for noclip is 1. noclip
--- in space (Spacebuild: SB_NoClip / SB_PlanetNoClipOnly / SB_AdminSpaceNoclip / SB_SuperAdminSpaceNoclip, all 1 out of the box) 0 =
---   free everywhere, 1 = in space only admins and superadmins (Spacebuild's default), 2 = only superadmins, 3 = nobody
+-- lsenv_* / lsenv_mix): without Spacebuild ours behaves like Spacebuild out of the box; with Spacebuild's life support
+-- running (and agp_ls_backend 0) none of them runs (LS.SpacebuildLSRuns). Spacebuild's own default for noclip is 1.
+-- noclip in space (Spacebuild: SB_NoClip / SB_PlanetNoClipOnly / SB_AdminSpaceNoclip / SB_SuperAdminSpaceNoclip, all 1 out of the box)
+--   0 = free everywhere, 1 = in space only admins and superadmins (Spacebuild's default), 2 = only superadmins, 3 = nobody
 local cvNoclip = CreateConVar("agp_ls_noclip", "1", FLAGS, "PowerGrid life support: noclip in space - 0 = free, 1 = admins only, 2 = superadmins only, 3 = nobody", 0, 3)
 -- a player in a seat breathes like one on foot - the ship's life support (a Life Support Core, a sealed ship) or the
 -- suit. Before, a seat in open space always had air (GMod moves a seated player as noclip, the suit skipped him).
@@ -77,10 +77,10 @@ function LS.CAFLifeSupportRuns()
 end
 
 -- THE one answer to "does Spacebuild's own life support run?" (its gamemode - GM.SPACEBUILD -, CAF's Spacebuild addon on a
--- planet map, or CAF's Life Support addon, which runs on every map). While it runs and agp_ls_backend is 0, nothing of ours
--- runs: no suit, no countdown, no HUD, no water rule, no prop gravity, no noclip rule, no planet colours. LS.SBOverride (true /
--- false) lets the self-test answer for a run (the Spacebuild-free branch; nil = really ask).
---
+-- planet map, or CAF's Life Support addon, which runs on every map). While it runs and agp_ls_backend is 0, nothing of
+-- ours runs: no suit, no countdown, no HUD, no water rule, no prop gravity, no noclip rule, no planet colours. LS.SBOverride
+-- (true / false) lets the self-test answer for a run (the Spacebuild-free branch; nil = really
+-- ask).
 function LS.SpacebuildLSRuns()
     if LS.SBOverride ~= nil then return LS.SBOverride end
     if GAMEMODE and (GAMEMODE.IsSpacebuildDerived or GAMEMODE.IsSpaceBuildDerived or GAMEMODE.SPACEBUILD) then return true end
@@ -437,21 +437,29 @@ end
 -- the environment at a position: { name, breathable, gravity, temp (Kelvin), space, zone, planet, star, open, interior }
 -- noZones: skip our life support areas (what it is like outside them; the climate control of the core uses it)
 local function envAt(pos, noZones)
+    -- areas over each other - the best one counts: a working core before a stopped one, then the one with more air.
+    -- Before, the first one listed won: a switched-off core's fading air beat a full bubble over it (pgstrange)
+    local best, bestKey
     for _, z in ipairs(noZones and {} or LS.Zones) do
         local e = z.ent
         if IsValid(e) and z.contains(pos) then
-            -- (o2-percent): breathable while the area holds 10 % oxygen or more (agp_power_base.lua LSAirTick)
-            local air = e.LSAir or 21
-            if e.LSWorking ~= false then
-                return { name = e.PrintName or "Life support", nameKey = e.AGPNameKey, breathable = air >= 10, gravity = 1, temp = e.LSZoneTemp or 293, space = false, zone = e, o2 = air }
-            end
-            -- the core stopped and air is left in its area: that air, the rest (gravity, a star's heat) as outside
-            local env = shallow(envAt(pos, true))
-            env.name, env.nameKey, env.zone, env.o2, env.breathable = e.PrintName or "Life support", e.AGPNameKey, e, air, air >= 10
-            env.space, env.planet, env.open = false, nil, nil
-            if e.LSZoneTemp then env.temp = e.LSZoneTemp end
-            return env
+            local key = (e.LSWorking ~= false and 100 or 0) + (e.LSAir or 21)
+            if not best or key > bestKey then best, bestKey = e, key end
         end
+    end
+    if best then
+        local e = best
+        -- (o2-percent): breathable while the area holds 10 % oxygen or more (agp_power_base.lua LSAirTick)
+        local air = e.LSAir or 21
+        if e.LSWorking ~= false then
+            return { name = e.PrintName or "Life support", nameKey = e.AGPNameKey, breathable = air >= 10, gravity = 1, temp = e.LSZoneTemp or 293, space = false, zone = e, o2 = air }
+        end
+        -- the core stopped and air is left in its area: that air, the rest (gravity, a star's heat) as outside
+        local env = shallow(envAt(pos, true))
+        env.name, env.nameKey, env.zone, env.o2, env.breathable = e.PrintName or "Life support", e.AGPNameKey, e, air, air >= 10
+        env.space, env.planet, env.open = false, nil, nil
+        if e.LSZoneTemp then env.temp = e.LSZoneTemp end
+        return env
     end
     for i = #LS.Interiors, 1, -1 do
         local it = LS.Interiors[i]
@@ -655,10 +663,10 @@ local function suitTick(p, mode, dt)
     end
     -- breathing: air drains where the air is not breathable (or under water), refills where it is
     -- AGP:: a player in a sealed ship breathes ship air under water. Asked through a hook so PowerGrid needs no
-    -- ascension_gates (AGP.LS.PlayerSealed, see agp_ship_shield.lua). The same in space and in bad air: the pilot
-    -- of a small sealed ship saw the countdown run there too (display only, pilots take no damage, but they
-    -- stepped out with an empty suit) - asked, no objection. NOT aboard a ship that has its own life support and
-    -- has it switched off (env.interior: the Ha'tak's deliberate "no air on board").
+    -- ascension_gates (AGP.LS.PlayerSealed, see agp_ship_shield.lua). The same in space and in bad air: the
+    -- pilot of a small sealed ship saw the countdown run there too (display only, pilots take no damage, but
+    -- they stepped out with an empty suit) - asked, no objection. NOT aboard a ship that has its own life
+    -- support and has it switched off (env.interior: the Ha'tak's deliberate "no air on board").
     --
     local sealed = (wet or not env.breathable) and (env.breathable or not env.interior)
         and hook.Run("AGP.LS.PlayerSealed", p) == true
@@ -823,9 +831,9 @@ timer.Create("AGP.LS.Trees", 1, 0, function()
     end
 end)
 
--- refill (Suit Dispenser): takes oxygen / energy / water from the network of `from`. With `tier` the player first changes
--- into that suit: what the old one held goes into the new one (more than fits goes back to the network). Returns:
--- something was filled, the suit was changed
+-- refill (Suit Dispenser): takes oxygen / energy / water from the network of `from`. With `tier` the player first
+-- changes into that suit: what the old one held goes into the new one (more than fits goes back to the network).
+-- Returns: something was filled, the suit was changed
 local SUIT_RES = { air = "oxygen", energy = "energy", coolant = "water" }
 function LS.Refill(p, from, tier)
     local s = LS.Suit(p)
@@ -931,8 +939,8 @@ hook.Add("EntityTakeDamage", "PowerGrid.CoreShipNoDrown", function(ply, dmg)
     if ply:WaterLevel() >= 3 and LS.InCoreShip(ply) then return true end
 end)
 
--- (the author's tracker, "still missing vs Spacebuild"): Spacebuild's admin clean-up chat commands (SB.RemoveSBProps, admins
--- only). "!freespace" removes every player-spawned thing floating in space, "!freeworld" every one on a planet.
+-- (the author's tracker, "still missing vs Spacebuild"): Spacebuild's admin clean-up chat commands (SB.RemoveSBProps,
+-- admins only). "!freespace" removes every player-spawned thing floating in space, "!freeworld" every one on a planet.
 -- Players, what they hold or wear (anything a player is the engine owner of: weapons, view model, hands), map parts and
 -- things nobody owns (gates the map placed) stay. Ours asks first: it says
 -- how many it would remove (other players' builds too) and does it when the same command comes again within 10 seconds.

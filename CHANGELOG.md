@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.3
+**Changed**
+- PowerGrid always runs its own network, also with Spacebuild / CAF installed. Before, Spacebuild's Resource Distribution took over as soon as Spacebuild was installed, and ZPMs could give no power there. Spacebuild's network is used only when an admin switches "Always PowerGrid" off in the settings (new setting agp_power_use_rd; the old agp_power_backend is no longer read, so a value saved by an older version does not keep a server on Spacebuild's network). An admin with Spacebuild installed is told once in chat.
+
+**Fixed**
+- With two Life Support Core areas over each other, the one listed first counted: a switched-off core's fading air could beat a full bubble over it, and the player had a countdown while breathable air was there. Now the best area counts: a running core before a stopped one, then the one with more air.
+- Removing a power node told Spacebuild's Resource Distribution about it even when PowerGrid ran its own network.
+
 ## 1.1.2
 **Fixed**
 - The screens of the power nodes and energy displays could flicker when the view turned; they now sit clear of the model's screen face.

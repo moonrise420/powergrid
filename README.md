@@ -7,7 +7,7 @@ PowerGrid is a resource network for Garry's Mod. Place a generator, a cell and a
 ## Install
 **Steam Workshop (easiest):** subscribe [there](https://steamcommunity.com/sharedfiles/filedetails/?id=3840679072).
 
-**By hand:** download `powergrid-1.1.2.zip` from [Releases](../../releases/latest) and unpack it into
+**By hand:** download `powergrid-1.1.3.zip` from [Releases](../../releases/latest) and unpack it into
 `garrysmod/addons/` (you get the folder `garrysmod/addons/powergrid`).
 
 ## Bugs, problems and wishes
@@ -53,7 +53,7 @@ Please use [Issues](../../issues): pick *Bug report* or *Wish or idea*. On the S
 
 ## Required
 Nothing. PowerGrid works alone.
-- With **Spacebuild / CAF** installed it uses Spacebuild's Resource Distribution, so old builds keep working. The setting "Always PowerGrid" switches back to its own network.
+- With **Spacebuild / CAF** installed it still runs its own network. The admin setting "Always PowerGrid" (off) switches to Spacebuild's Resource Distribution instead.
 - **Ascension Gates**, **StarCore**, **Black Hole Cache** and **SpaceGrid** build on it: [Ascension Gates - Complete](https://steamcommunity.com/sharedfiles/filedetails/?id=3840681489)
 
 ## First steps

@@ -29,11 +29,11 @@ local cvWater = CreateConVar("agp_ls_water", "1", FLAGS, "PowerGrid life support
 local cvPressure = CreateConVar("agp_ls_pressure", "1", FLAGS, "PowerGrid life support: 1 = planets with a pressure above 1.5 crush (suit air, then damage)", 0, 1)
 local cvStars = CreateConVar("agp_ls_stars", "1", FLAGS, "PowerGrid life support: 1 = star heat zones, sunburn and the kill zone", 0, 1)
 local cvGasUse = CreateConVar("agp_ls_gas_use", "1", FLAGS, "PowerGrid life support: 1 = breathing uses up the oxygen of a planet (only small ones notice)", 0, 1)
--- The new rules (water, pressure, stars, gas use, noclip 1, prop gravity) are ON by default since their game tests passed (suites
--- lsenv_* / lsenv_mix): without Spacebuild ours behaves like Spacebuild out of the box; with Spacebuild's life support
--- running (and agp_ls_backend 0) none of them runs (LS.SpacebuildLSRuns). Spacebuild's own default for noclip is 1.
--- noclip in space (Spacebuild: SB_NoClip / SB_PlanetNoClipOnly / SB_AdminSpaceNoclip / SB_SuperAdminSpaceNoclip, all 1 out of the box)
---   0 = free everywhere, 1 = in space only admins and superadmins (Spacebuild's default), 2 = only superadmins, 3 = nobody
+--
+--
+--
+--
+--
 local cvNoclip = CreateConVar("agp_ls_noclip", "1", FLAGS, "PowerGrid life support: noclip in space - 0 = free, 1 = admins only, 2 = superadmins only, 3 = nobody", 0, 3)
 -- a player in a seat breathes like one on foot - the ship's life support (a Life Support Core, a sealed ship) or the
 -- suit. Before, a seat in open space always had air (GMod moves a seated player as noclip, the suit skipped him).
@@ -76,11 +76,11 @@ function LS.CAFLifeSupportRuns()
     return ls ~= nil and ls.GetStatus ~= nil and ls.GetStatus() == true
 end
 
--- THE one answer to "does Spacebuild's own life support run?" (its gamemode - GM.SPACEBUILD -, CAF's Spacebuild addon on a
--- planet map, or CAF's Life Support addon, which runs on every map). While it runs and agp_ls_backend is 0, nothing of
--- ours runs: no suit, no countdown, no HUD, no water rule, no prop gravity, no noclip rule, no planet colours. LS.SBOverride
--- (true / false) lets the self-test answer for a run (the Spacebuild-free branch; nil = really
--- ask).
+--
+--
+--
+--
+--
 function LS.SpacebuildLSRuns()
     if LS.SBOverride ~= nil then return LS.SBOverride end
     if GAMEMODE and (GAMEMODE.IsSpacebuildDerived or GAMEMODE.IsSpaceBuildDerived or GAMEMODE.SPACEBUILD) then return true end
@@ -108,7 +108,7 @@ function LS.Active() return LS.Mode() == 1 end
 
 -- read the planets while the map spawns its entities
 local pending = {}
-LS.PendingCases = pending   -- AGP: (the self-test takes its test planet out of it again)
+LS.PendingCases = pending   --
 hook.Add("EntityKeyValue", "AGP.LS.Planets", function(ent, key, value)
     if ent:GetClass() ~= "logic_case" then return end
     pending[ent] = pending[ent] or {}
@@ -302,7 +302,7 @@ hook.Add("PostCleanupMap", "AGP.LS.Planets", function() timer.Simple(1, LS.ReadP
 -- optional gravity, atmosphere, pressure, tLow, tHigh, o2, co2, n, h (percent), name, sunburn. It joins the planets: the
 -- same rules (suit, gas, gravity of props). Returns the planet table; remove it with LS.RemovePlanet.
 function LS.AddPlanet(f)
-    -- a planet without a place or size broke every environment check after it (162 errors a test run)
+    --
     if not (istable(f) and isvector(f.pos) and isnumber(f.radius) and f.radius > 0) then return nil end
     -- (numbers given as text broke the checks the same way: everything through tonumber)
     local tLow = tonumber(f.tLow) or 288
@@ -796,7 +796,7 @@ hook.Add("Think", "AGP.LS.Suit", function()
                 p.AGPLSWasOn, p.AGPLSIdle = true, nil
                 suitTick(p, mode, 0.5)
             elseif p.AGPLSWasOn and not p.AGPLSIdle then
-                -- (bug hunt): the suit does not run in noclip, but the last countdown stayed on the screen, frozen
+                --
                 p.AGPLSIdle = true
                 for _, key in ipairs({ "air", "energy", "coolant" }) do p:SetNWInt("agp_" .. key .. "_t", -1) end
             end
@@ -805,10 +805,19 @@ hook.Add("Think", "AGP.LS.Suit", function()
 end)
 
 hook.Add("PlayerSpawn", "AGP.LS.Suit", function(p)
+    -- out of a ship, a chair or a remote camera Ascension Gates spawns the player anew, but the same life goes on
+    -- (AGP.ShipRespawnPilot): the suit stays on, with what is left in it. The gamemode gives the speeds anew after this
+    -- hook, the next suit tick scales them again; speeds kept aside by a zat hit already have the suit in them
+    if p.AGPShipLeaving and p.AGPSuit then
+        if not p.AGPParalyzed then p.AGPSuitSpeed = nil end
+        return
+    end
     p.AGPSuit = { air = 100, energy = 100, coolant = 100, tier = "normal" }
     p:SetNWString("agp_suit_tier", "normal")
     p.AGPSuitSpeed = nil   -- (the gamemode gives the speeds anew)
 end)
+-- the suit goes with the life: whoever dies in a ship or on a gate trip gets a fresh one, however they are spawned
+hook.Add("PostPlayerDeath", "AGP.LS.Suit", function(p) p.AGPSuit = nil end)
 
 -- (suit tiers): a heavy suit lets less damage through, while our life support runs (not in noclip)
 hook.Add("EntityTakeDamage", "AGP.LS.SuitTier", function(p, d)
@@ -939,12 +948,12 @@ hook.Add("EntityTakeDamage", "PowerGrid.CoreShipNoDrown", function(ply, dmg)
     if ply:WaterLevel() >= 3 and LS.InCoreShip(ply) then return true end
 end)
 
--- (the author's tracker, "still missing vs Spacebuild"): Spacebuild's admin clean-up chat commands (SB.RemoveSBProps,
--- admins only). "!freespace" removes every player-spawned thing floating in space, "!freeworld" every one on a planet.
--- Players, what they hold or wear (anything a player is the engine owner of: weapons, view model, hands), map parts and
--- things nobody owns (gates the map placed) stay. Ours asks first: it says
--- how many it would remove (other players' builds too) and does it when the same command comes again within 10 seconds.
--- Only while our space simulation runs (Spacebuild running: its own commands do it).
+--
+--
+--
+--
+--
+--
 local FREE = { ["!freespace"] = "space", ["!freeworld"] = "world" }
 local function freeOwner(e)
     if e.CPPIGetOwner then

@@ -587,9 +587,9 @@ if SERVER then
         end
     end
     function ENT:TriggerInput(name, v)
-        -- (bug hunt; suite pgstrange): Wire can send "not a number" (an E2's 0/0 or sqrt(-1)); GMod's math.Clamp turns it
-        -- into the upper limit, so the regulator went to 2 g, the core to 90 degrees, the Terraformer to strength 4. Such a
-        -- value is ignored: the last good one stays
+        --
+        --
+        --
         if name == "Show" and self.AGPKind == "display" then   -- (a text, like the valve's "Resource")
             self:SetDisplayShow(isstring(v) and v or "")
             return
@@ -1059,8 +1059,8 @@ if SERVER then
         if not ls then return false end
         if on then
             local z = self.AGPZone
-            -- (bug hunt): the planets are read again after a map cleanup / a loaded save, which empties the zones - a
-            -- regulator from the save kept its note and never made its zone again (running, paid for, no gravity)
+            --
+            --
             local kept = not ls.GravZones or ls.GravZones[self] ~= nil
             if ls.AddGravityZone and not (z and kept and z.r == self.AGPRadius and z.g == self.AGPGrav and z.api == ls.AddGravityZone) then
                 ls.AddGravityZone(self, self.AGPRadius, self.AGPGrav)
@@ -1324,9 +1324,9 @@ if SERVER then
         if PowerGrid.Active and AGP and AGP.Power then
             local sum, n = AGP.Power.Summary(self)
             parts = n
-            -- (bug hunt, seen in a picture): by the alphabet alone every network with a Life Support Core showed carbon
-            -- dioxide first - a cell's or node's one-line screen had no energy on it, and a cell glowed by the carbon
-            -- dioxide. Now a tank shows its own resource first, everything else energy
+            --
+            --
+            --
             local first = k == "tank" and self.TankRes or "energy"
             local function add(res, v) txt[#txt + 1] = res .. "=" .. math.floor(v.amount) .. "/" .. math.floor(v.max) end
             if k == "display" and self.AGPShow then
@@ -1545,8 +1545,8 @@ if CLIENT then
         end
     end
     ENT.DrawPanel = panel
-    -- (bug hunt, seen in a picture): a floating screen was drawn together with its part, so parts and screens BEHIND it
-    -- that were drawn later covered it. The screens are drawn after all parts now, the far ones first
+    --
+    --
     local screens = {}
     hook.Add("PostDrawTranslucentRenderables", "AGP.Power.Screens", function(depth, sky)
         if depth or sky or not next(screens) then return end

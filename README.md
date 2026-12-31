@@ -7,7 +7,7 @@ PowerGrid is a resource network for Garry's Mod. Place a generator, a cell and a
 ## Install
 **Steam Workshop (easiest):** subscribe [there](https://steamcommunity.com/sharedfiles/filedetails/?id=3840679072).
 
-**By hand:** download `powergrid-1.1.4.zip` from [Releases](../../releases/latest) and unpack it into
+**By hand:** download `powergrid-1.2.0.zip` from [Releases](../../releases/latest) and unpack it into
 `garrysmod/addons/` (you get the folder `garrysmod/addons/powergrid`).
 
 ## Bugs, problems and wishes
@@ -46,6 +46,7 @@ Please use [Issues](../../issues): pick *Bug report* or *Wish or idea*. On the S
 ### Tools
 - **PowerGrid Parts**: every part in one picture grid, with a ghost preview before you place it
 - **PowerGrid Connector**: click the parts, click the node, done
+- **PowerGrid Paint**: gives a part's body, metal and gold trim a colour, a texture of the game, or both
 - Linking by hand, automatically for welded parts, or a mix - the admin decides
 - Admin chat commands **!freespace** and **!freeworld** clear away builds left floating in space or on planets
 

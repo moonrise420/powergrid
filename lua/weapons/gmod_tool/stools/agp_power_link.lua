@@ -65,9 +65,9 @@ local function linkable(e)
     return PowerGrid.Active and AGP.Power.Parts[e] ~= nil or e.IsAGPPower or (e.AGPRes and next(e.AGPRes)) or e.HasRD
 end
 
--- (bug hunt): the tool never asked whose part it was - on a server anyone could link another player's cells into
--- their own network (and drain them) or remove all their links. Now the same rule as the power node: prop
--- protection (CPPI) when there is one, else only your own parts; admins any; parts without an owner anyone
+--
+--
+--
 local function ownerOf(e)
     if e.CPPIGetOwner then
         local o = e:CPPIGetOwner()
@@ -123,7 +123,7 @@ function TOOL:RightClick(tr)
     local ply = self:GetOwner()
     if automatic(ply) then self.Sel = {}; self:SendSel() return false end   -- AGP
     if not self.Sel or not next(self.Sel) then say(ply, "agp_msg_link_none", "Select parts first (left click).") return false end
-    -- (bug hunt): only the left click asked - the right click linked parts to a crate, an NPC or a player
+    --
     if not linkable(target) then say(ply, "agp_msg_link_nopower", "This part does not use power.") return false end
     if notYours(ply, target) then return false end
     local R = rd()
@@ -164,8 +164,8 @@ function TOOL:Reload(tr)
     if ply:KeyDown(IN_SPEED) then   -- Shift + Reload: what the network holds
         local sum, n = AGP.Power.Summary(e)
         local t = {}
-        -- (bug hunt: the resource names came in English for every player - the server knows no player's language.
-        -- Each name goes as {key}, the player's PowerGrid translates it: powergrid/sh_texts.lua)
+        --
+        --
         for res, v in SortedPairs(sum) do t[#t + 1] = "{agp_res_" .. tostring(res):gsub("[^%w]+", "_") .. "} " .. math.floor(v.amount) .. "/" .. math.floor(v.max) end
         say(ply, "agp_msg_link_summary", "%d parts: %s", n, #t > 0 and table.concat(t, ", ") or "agp_msg_link_nothing")
     else

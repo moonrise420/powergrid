@@ -65,6 +65,6 @@ hook.Add("RenderScreenspaceEffects", "AGP.LS.PlanetFX", function()
     end
 end)
 
--- for the self-test: the planet whose effect is on right now
+--
 AGP = AGP or {}
 AGP.LSPlanetFXCurrent = function() return current end

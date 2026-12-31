@@ -30,7 +30,10 @@ local lang, langAt = nil, 0
 function PowerGrid.L(key, fallback, ...)
 	if CurTime() > langAt then lang, langAt = current(), CurTime() + 2 end
 	local t = load(lang) or {}
-	local text = t[key] or (load("en") or {})[key] or fallback or key
+	local text = t[key] or (load("en") or {})[key]
+	-- a part of Ascension Gates (its Destiny Power Node): the name is in that addon's texts (E on it said "agp_ent_destiny_node: ...")
+	if not text and AGP and AGP.L and key:sub(1, 8) == "agp_ent_" then text = AGP.L(key, fallback or key) end
+	text = text or fallback or key
 	if select("#", ...) > 0 then
 		local ok, s = pcall(string.format, text, ...)
 		if ok then return s end

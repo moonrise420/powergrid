@@ -470,7 +470,7 @@ do
     end
 end
 
--- (bug hunt): a Life Support Core's area was named in English for everybody; the server sends the key now
+--
 function AGP.LSPlaceName(name)
     if name == "Space" then return PowerGrid.L("agp_ls_space_name", "Space") end
     if string.sub(name, 1, 8) == "agp_ent_" then return PowerGrid.L(name, "Life Support Core") end

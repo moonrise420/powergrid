@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.0
+**New**
+- PowerGrid Paint, a tool in the PowerGrid tab: it gives a part's body, metal and gold trim a colour, a texture of the game, or both. Glass, screens, lights, plants, solar cells and liquids keep their look. The part you aim at shows the new paint before the click.
+- The same paint window in the context menu of a part.
+
+**Changed**
+- Without Ascension Gates PowerGrid has the same clear menu look as with it. Long texts no longer run into the scroll bar.
+
+**Fixed**
+- Getting out of an Ascension Gates ship, a kino or M.A.L.P. view or the control chair filled the space suit up for free and turned a light or heavy suit into a normal one.
+- E on the Destiny Power Node of Ascension Gates showed a raw text key instead of its name.
+
 ## 1.1.4
 **Fixed**
 - On a space map the console room of a TARDIS (MattJeanes' TARDIS, and other addons built on its Doors framework) counted as open space, because TARDIS builds the room far away in the sky. The suit's air ran out inside and health went down. The room now counts like the inside of an Ascension Gates ship: while the TARDIS has power it has air and gravity; without power it has the air of the place where the TARDIS stands (the same rule TARDIS uses with Spacebuild).

@@ -38,6 +38,7 @@ if CLIENT then
         local _, top = self:GetModelRenderBounds()
         self.Rotor:SetPos(self:LocalToWorld(Vector(15, 0, top.z - 5.1)))
         self.Rotor:SetAngles(a)
+        if PowerGrid.PaintModel then PowerGrid.PaintModel(self.Rotor, self.PGPaint, self.PGPaintKey or "") end   -- (sh_paint.lua: the tower's paint)
         self.Rotor:DrawModel()
     end
     function ENT:OnRemove()

@@ -98,7 +98,7 @@ local function restore(ent)
         end
     end
     ent.AGPPGg = nil
-    -- (forget when it was last looked at: switched on again, it must be decided at once - the game test found it skipped for 8 s)
+    --
     ent.AGPPGCell, ent.AGPPGT, ent.AGPPGEpoch = nil, nil, nil
     scaled[ent] = nil
     touched[ent] = nil
@@ -222,8 +222,8 @@ hook.Add("Think", "AGP.LS.Props", function()
         end
         stats.seconds = stats.seconds + (SysTime() - t0)
     elseif next(scaled) == nil then
-        -- (only while nothing is pushed: before, this ran on every frame between two pushes, so a push made up for one frame
-        -- instead of 0.05 s and a 0.6 g moon pulled like 0.9 g - found in the game test)
+        --
+        --
         lastPush = now
     end
 end)
@@ -234,5 +234,5 @@ hook.Add("PostCleanupMap", "AGP.LS.Props", function()
     if on then timer.Simple(1.5, rebuild) end
 end)
 
--- for the self-test: how many are followed
+--
 function LS.PropCount() return #list, on end

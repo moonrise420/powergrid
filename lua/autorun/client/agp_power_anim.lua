@@ -69,9 +69,9 @@ local function show(ent, name, visible)
     if b then ent:ManipulateBoneScale(b, visible and Vector(1, 1, 1) or Vector(0, 0, 0)) end
 end
 
--- looping sounds: fade in while the part runs, out when it stops. (bug hunt): they were only started and stopped
--- while the part was drawn - a machine switched off behind the player's back hummed on, one switched on there was
--- silent, "Machine sounds" off did nothing until the part was looked at. Now a timer keeps them for every part.
+--
+--
+--
 local looping, motors = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 local function loops(ent)
     looping[ent] = true

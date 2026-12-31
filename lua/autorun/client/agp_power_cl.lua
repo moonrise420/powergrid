@@ -14,9 +14,9 @@ hook.Add("InitPostEntity", "AGP.Power.Cables", function()
     net.SendToServer()
 end)
 
--- AGP (the author's wish): the cables of your parts can be hidden from the other players too. The setting goes to
--- the server with your player info; the server leaves those cables out of the others' lists. A change asks the
--- server to send everyone a new list.
+--
+--
+--
 CreateClientConVar("agp_power_cables_share", "1", true, true, "Ascension Gates: other players see the cables of your parts (0 = they do not)", 0, 1)
 cvars.AddChangeCallback("agp_power_cables_share", function()
     timer.Create("AGP.Power.CablesShare", 0.5, 1, function()

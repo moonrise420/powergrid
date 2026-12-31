@@ -51,9 +51,9 @@ P.StoreLinks = storeLinks
 -- links ----------------------------------------------------------------------------------------------------------
 util.AddNetworkString("agp_power_links")
 
--- AGP (the author's wish): a player can hide the cables of their parts from the other players
--- (agp_power_cables_share 0, sent with their player info). Each player gets the list without the cables at a part
--- whose owner hides them; the cables of their own parts always come. Owner as for linking: CPPI, else the spawner.
+--
+--
+--
 local function partOwner(e)
     if e.CPPIGetOwner then
         local o = e:CPPIGetOwner()
@@ -222,11 +222,11 @@ hook.Add("EntityRemoved", "AGP.Power.Remove", function(e) if P.Parts[e] then P.R
 -- cached per part for a short time (parts call Get/Consume every think); links/removals invalidate at once
 local cache = {}
 
--- (bug hunt; suite pgstrange3): Entity:GetChildren() came back empty on the server for parts parented to a base, so in
--- Automatic mode parts parented to one base never reached each other through it (a parented ship fell apart into
--- single parts). The parts below each entity are listed here from the parts' own parent chains instead - a part counts
--- below every entity above itself and above what it is welded to (so a part welded to a parented prop is reached too).
--- Built only in Automatic / mix mode and kept like the walks (1 s, or until links / parts change): parenting calls no hook
+--
+--
+--
+--
+--
 local below, belowAt, belowVer = {}, -1, -1
 local function addAbove(p, a)
     local n = 0
@@ -269,7 +269,7 @@ local function neighbours(x, m)
             end
         end
         if IsValid(x:GetParent()) then nb[#nb + 1] = x:GetParent() end
-        for _, ch in ipairs(x:GetChildren()) do nb[#nb + 1] = ch end
+        for _, ch in pairs(x:GetChildren()) do nb[#nb + 1] = ch end
         for _, p in ipairs(partsBelow(x) or {}) do nb[#nb + 1] = p end   -- see partsBelow
     end
     return nb
@@ -306,12 +306,14 @@ local function walk(e)
 end
 
 function P.Network(e) return walk(e).ents end
+-- everything a network reaches, also what holds no resources (cables' nodes, displays): painted together
+function P.PaintParts(e) return table.Copy(walk(e).all) end
 hook.Add("EntityRemoved", "AGP.Power.CacheDrop", function(e) cache[e] = nil end)   -- the cache kept removed parts
 
--- the RD-style functions (sv_bridge.lua, and Ascension Gates' StarGate.WireRD) -------------------------------------------------------
--- (bug hunt; suite pgstrange): an amount that is no number (0/0 from another addon or a Wire value) made a store "nan" in
--- the 64-bit game - math.max(0, nan) is nan there, so the "nothing below 0" guard let it through, and every reading of that
--- network was nan from then on. Such an amount counts as 0
+--
+--
+--
+--
 local function amountOf(x) return (isnumber(x) and x == x) and x or 0 end
 
 function P.AddResource(self, res, max, default)
@@ -362,8 +364,8 @@ function P.ConsumeResource(self, res, amount)
     local e = isentity(self) and self or self.Entity   -- AGP: a pasted copy's self.Entity can be the original
     amount = math.max(0, amountOf(amount))
     if amount <= 0 or not P.Parts[e] then return 0 end
-    -- (bug hunt; suite pgstrange3): the answer is what really moved - "amount - left" was inf - inf = nan when another
-    -- addon or a Wire value asked for an endless amount (1/0)
+    --
+    --
     local left, moved = amount, 0
     local own = e.AGPRes[res]
     if own and own.amount > 0 then
